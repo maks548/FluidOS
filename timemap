@@ -1,0 +1,10 @@
+Nauka C (porządnie, ze wskaźnikami i pamięcią)	        2-3 miesiące
+Nauka asemblera x86 + architektura komputera	        1-2 miesiące (częściowo równolegle z C)
+Środowisko/toolchain	                                ~1 tydzień
+Bootloader → protected mode	                        2-3 tygodnie
+Kernel w C, VGA	                                        1-2 tygodnie
+IDT/przerwania/klawiatura	                        3-4 tygodnie
+Paging/memory management	                        4-6 tygodni (tu najwięcej ludzi odpada)
+Multitasking, ring 3	                                4-5 tygodni
+Dysk, FS, ELF	                                        4-6 tygodni
+Syscalle, userspace	                                3-4 tygodnie
