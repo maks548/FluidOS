@@ -10,7 +10,7 @@ Build and boot a minimal freestanding C kernel for x86-64 in QEMU with UEFI firm
 - Compile a freestanding ELF kernel with the installed LLVM Clang and LLD toolchain.
 - Use QEMU's directory-backed virtual FAT disk for the boot files. QEMU's Windows `vvfat` backend requires the `rw` option in this setup, so its guest-visible directory is only the generated `build/esp` tree. It contains copies of the boot files, never a host or physical disk. A distributable ISO is a later milestone.
 - Use the QEMU-bundled x86-64 UEFI firmware. Do not attach any host physical disk.
-- Print `FluidOS kernel reached` to the emulated serial port, then halt. This is a simple, observable first proof.
+- Print `FluidOS kernel reached` to the emulated serial port and draw a small status panel on the UEFI framebuffer, then halt. This is a simple, observable first proof.
 - Do not require NASM for this milestone; use C/Clang's inline x86 I/O instructions for the serial message.
 
 ## Acceptance criteria
@@ -18,7 +18,7 @@ Build and boot a minimal freestanding C kernel for x86-64 in QEMU with UEFI firm
 1. A documented PowerShell build command fetches Limine only when needed, checks its pinned SHA-256, compiles the kernel, and prepares a UEFI boot directory.
 2. A documented PowerShell command launches QEMU with UEFI and only the generated FAT directory attached.
 3. QEMU starts Limine, whose menu includes a FluidOS entry and automatically selects it after a short timeout.
-4. The serial output contains `FluidOS kernel reached` after the kernel is entered.
+4. The serial output contains `FluidOS kernel reached`, and the QEMU window shows `FluidOS kernel reached` plus `first boot succeeded` after the kernel is entered.
 5. The QEMU command and scripts do not reference or attach a Windows physical disk.
 
 ## Verification
@@ -33,7 +33,16 @@ No custom bootloader, installer, live environment, storage driver, filesystem im
 
 ## Verified result
 
-On 2026-12-16, the documented build command compiled `kernel/kernel.c` with Clang and linked `build/kernel.elf` with LLD. QEMU 11.1.0 then booted the generated FAT directory through its bundled x86-64 UEFI firmware and Limine v12.12.0. Serial output contained `FluidOS kernel reached`. This confirms the kernel entry point ran in the VM; it does not yet test physical hardware.
+On 2026-12-16, the documented build command compiled `kernel/kernel.c` with Clang and linked `build/kernel.elf` with LLD. QEMU 11.1.0 then booted the generated FAT directory through its bundled x86-64 UEFI firmware and Limine v12.12.0. Serial output contained `FluidOS kernel reached`; the QEMU window showed the same message and `first boot succeeded` on a dark framebuffer panel. This confirms the kernel entry point and framebuffer drawing ran in the VM; it does not yet test physical hardware.
+
+## Source files and responsibilities
+
+- `kernel/kernel.c` declares the Limine framebuffer request, initializes COM1, contains the small 5×7 glyph patterns, converts RGB colors to the framebuffer's channel layout, fills the screen, draws the text, and halts the CPU.
+- `kernel/limine.h` contains only the Limine framebuffer request/response structures and RGB memory-model constant needed by this kernel. Its field layout and request ID match the official 0BSD header linked in the source comment.
+- `kernel/linker.ld` places the kernel in the x86-64 higher half, keeps Limine's request-marker and request sections in the ELF, and discards compiler metadata that the freestanding kernel does not need.
+- `limine.conf` gives Limine a menu entry and the path to `boot/kernel.elf`.
+- `scripts/build.ps1` verifies/downloads Limine, compiles and links the kernel, and copies the files into the generated `build/esp` UEFI volume.
+- `scripts/run-qemu.ps1` starts QEMU with its bundled UEFI flash files and the generated FAT volume.
 
 ## Sources
 

@@ -11,7 +11,7 @@ FluidOS is an independently developed operating system and a learning project. I
 - Development host: Windows, with PowerShell instructions.
 - Runtime: QEMU virtual machine; do not write to a physical disk during early development.
 - Languages: C for the kernel, with small amounts of assembly where the CPU requires it.
-- First milestone: boot a virtual FAT volume in QEMU using UEFI, enter Limine's small boot menu, start the FluidOS kernel, and show a success message through the serial port. A distributable ISO can come later.
+- First milestone: boot a virtual FAT volume in QEMU using UEFI, enter Limine's small boot menu, start the FluidOS kernel, and show a success message through the serial port and framebuffer. A distributable ISO can come later.
 
 ## Learning sequence
 
@@ -31,4 +31,4 @@ FluidOS is an independently developed operating system and a learning project. I
 
 ## First acceptance checkpoint
 
-From a documented PowerShell workflow, build a UEFI-bootable virtual FAT volume, launch it in QEMU, select a FluidOS entry, and see an unambiguous kernel-start message on the serial port. No disk installation, ISO, GUI, or physical hardware support is required for this checkpoint.
+From a documented PowerShell workflow, build a UEFI-bootable virtual FAT volume, launch it in QEMU, select a FluidOS entry, and see an unambiguous kernel-start message on the serial port and framebuffer. No disk installation, ISO, desktop GUI, or physical hardware support is required for this checkpoint.
