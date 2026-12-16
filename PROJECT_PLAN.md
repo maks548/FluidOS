@@ -1,0 +1,34 @@
+# FluidOS Project Plan
+
+## Vision
+
+FluidOS is an independently developed operating system and a learning project. It will have its own kernel rather than being a Linux distribution. LunariaOS is a visual reference for a future fluid, cohesive graphical experience; it is not a codebase or technical base for FluidOS.
+
+## Initial target
+
+- Architecture: x86-64.
+- Firmware: UEFI.
+- Development host: Windows, with PowerShell instructions.
+- Runtime: QEMU virtual machine; do not write to a physical disk during early development.
+- Languages: C for the kernel, with small amounts of assembly where the CPU requires it.
+- First milestone: boot an ISO in QEMU using UEFI, enter a small boot menu, start the FluidOS kernel, and show a success message through a debug-friendly output path.
+
+## Learning sequence
+
+1. Prepare a free build and emulation environment on Windows.
+2. Use an existing bootloader and a documented boot protocol to load a minimal x86-64 kernel. Learn what firmware, bootloader, kernel, compiler, linker, and emulator each do.
+3. Add a small FluidOS boot menu. At this stage, menu entries can select how the kernel starts; an installer or live environment is future userspace work.
+4. Learn CPU startup, exceptions, interrupts, memory maps, and paging in small working steps.
+5. Once the kernel can boot reliably, study and implement a custom bootloader as a separate milestone.
+6. Add a text console and shell before beginning graphical output and GUI work.
+
+## Working agreement
+
+- Keep shared project documentation and source code in English.
+- Keep personal Polish explanations in `LEARNING_PL.local.md`, which Git ignores.
+- Explain commands and concepts before using them; make small changes that can be reviewed and committed as milestones.
+- Build and boot in QEMU before considering any real hardware.
+
+## First acceptance checkpoint
+
+From a documented PowerShell workflow, build a bootable UEFI image, launch it in QEMU, select a FluidOS entry, and see an unambiguous kernel-start message. No disk installation, GUI, or physical hardware support is required for this checkpoint.
