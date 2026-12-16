@@ -1,0 +1,76 @@
+$ErrorActionPreference = 'Stop'
+
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$toolRoot = Join-Path $repoRoot '.tools\limine'
+$archive = Join-Path $toolRoot 'limine-binary-12.12.0.tar.gz'
+$archiveUrl = 'https://github.com/limine-bootloader/limine/releases/download/v12.12.0/limine-binary-12.12.0.tar.gz'
+$expectedHash = 'C79F417DBDA8F431C6907F1306DA83205FE4200130D7D5011786D290E860FF40'
+$buildRoot = Join-Path $repoRoot 'build'
+$espRoot = Join-Path $buildRoot 'esp'
+$clang = Join-Path $env:ProgramFiles 'LLVM\bin\clang.exe'
+$lld = Join-Path $env:ProgramFiles 'LLVM\bin\ld.lld.exe'
+
+if (-not (Test-Path $clang)) {
+    throw "Clang not found at '$clang'. Install LLVM as described in docs/DEVELOPMENT_WINDOWS.md."
+}
+if (-not (Test-Path $lld)) {
+    throw "LLD not found at '$lld'. Install LLVM as described in docs/DEVELOPMENT_WINDOWS.md."
+}
+
+New-Item -ItemType Directory -Force -Path $toolRoot, $buildRoot | Out-Null
+if (-not (Test-Path $archive)) {
+    Write-Host 'Downloading the pinned Limine v12.12.0 binary archive...'
+    Invoke-WebRequest -Uri $archiveUrl -OutFile $archive
+}
+
+$actualHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash
+if ($actualHash -ne $expectedHash) {
+    throw "Limine archive SHA-256 mismatch. Expected $expectedHash; got $actualHash. The archive will not be used."
+}
+Write-Host "Limine archive SHA-256 verified: $actualHash"
+
+$limineDirectory = Join-Path $toolRoot 'limine-binary'
+$efiLoader = Join-Path $limineDirectory 'BOOTX64.EFI'
+if (-not (Test-Path $efiLoader)) {
+    & tar.exe -xzf $archive -C $toolRoot
+    if ($LASTEXITCODE -ne 0) {
+        throw "Extracting Limine failed with exit code $LASTEXITCODE."
+    }
+}
+if (-not (Test-Path $efiLoader)) {
+    throw "The verified archive did not contain the expected file '$efiLoader'."
+}
+
+$objectFile = Join-Path $buildRoot 'kernel.o'
+$kernelFile = Join-Path $buildRoot 'kernel.elf'
+$compileArgs = @(
+    '--target=x86_64-unknown-none-elf',
+    '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+    '-ffreestanding', '-fno-stack-protector', '-fno-pic',
+    '-mno-red-zone', '-mcmodel=kernel', '-c',
+    (Join-Path $repoRoot 'kernel\kernel.c'), '-o', $objectFile
+)
+& $clang @compileArgs
+if ($LASTEXITCODE -ne 0) {
+    throw "Clang failed with exit code $LASTEXITCODE."
+}
+
+$linkArgs = @('-nostdlib', '-static', '-T', (Join-Path $repoRoot 'kernel\linker.ld'), '-o', $kernelFile, $objectFile)
+& $lld @linkArgs
+if ($LASTEXITCODE -ne 0) {
+    throw "LLD failed with exit code $LASTEXITCODE."
+}
+
+# Only replace the generated ESP directory inside this repository's build folder.
+if (Test-Path $espRoot) {
+    Remove-Item -LiteralPath $espRoot -Recurse -Force
+}
+$bootDirectory = Join-Path $espRoot 'boot'
+$efiDirectory = Join-Path $espRoot 'EFI\BOOT'
+New-Item -ItemType Directory -Force -Path $bootDirectory, $efiDirectory | Out-Null
+Copy-Item -LiteralPath $efiLoader -Destination (Join-Path $efiDirectory 'BOOTX64.EFI')
+Copy-Item -LiteralPath (Join-Path $repoRoot 'limine.conf') -Destination (Join-Path $espRoot 'limine.conf')
+Copy-Item -LiteralPath $kernelFile -Destination (Join-Path $bootDirectory 'kernel.elf')
+
+Write-Host "Built kernel: $kernelFile"
+Write-Host "Prepared UEFI boot files: $espRoot"

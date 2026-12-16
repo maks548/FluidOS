@@ -6,3 +6,6 @@
 .vscode/
 # Personal Polish learning notes stay local to this checkout.
 /LEARNING_PL.local.md
+/.tools/
+/build/
+/.codex-local/

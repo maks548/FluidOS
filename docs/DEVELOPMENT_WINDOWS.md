@@ -18,7 +18,7 @@ Check that QEMU is installed:
 
 On some Windows setups, `qemu-system-x86_64` is not immediately available as a command because the QEMU directory is not on `PATH`. The full-path command above avoids that dependency. Open a new PowerShell window after installation before checking whether the short command became available.
 
-The first FluidOS milestone will use QEMU with UEFI firmware and a virtual boot image. Do not select or attach a real host disk when launching the emulator.
+The first FluidOS milestone uses QEMU with bundled UEFI firmware. Its FAT boot volume is built from `build/esp`, a generated directory containing copies of FluidOS boot files. The Windows QEMU build needs its FAT directory backend in read/write mode; the guest only sees this generated folder. Do not select or attach a physical host disk.
 
 ## LLVM / Clang and LLD
 
@@ -36,6 +36,24 @@ ld.lld --version
 ```
 
 The LLVM 23.1.7 installer downloaded about 640 MB. The installed `C:\Program Files\LLVM` folder measured about 3.05 GB on the current development machine; the exact size depends on the release and selected components.
+
+## Build and run the first kernel
+
+From the repository folder in PowerShell, compile the kernel and prepare the virtual boot volume:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1
+```
+
+Then start QEMU:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-qemu.ps1
+```
+
+The Limine menu should select FluidOS after three seconds. The kernel's success line appears in the PowerShell window. Press Ctrl+C in that window to stop the virtual machine.
+
+The build script downloads the pinned Limine binary archive only if it is missing, checks its SHA-256, compiles the freestanding kernel with Clang, links it with LLD, and prepares `build/esp`. Downloaded tools and generated files stay local and are ignored by Git.
 
 ## NASM
 
