@@ -43,6 +43,7 @@ if (-not (Test-Path $efiLoader)) {
 
 $objectFile = Join-Path $buildRoot 'kernel.o'
 $keyboardObjectFile = Join-Path $buildRoot 'keyboard.o'
+$shellObjectFile = Join-Path $buildRoot 'shell.o'
 $kernelFile = Join-Path $buildRoot 'kernel.elf'
 $compileArgs = @(
     '--target=x86_64-unknown-none-elf',
@@ -68,7 +69,19 @@ if ($LASTEXITCODE -ne 0) {
     throw "Clang failed to compile the keyboard driver with exit code $LASTEXITCODE."
 }
 
-$linkArgs = @('-nostdlib', '-static', '-T', (Join-Path $repoRoot 'kernel\linker.ld'), '-o', $kernelFile, $objectFile, $keyboardObjectFile)
+$shellCompileArgs = @(
+    '--target=x86_64-unknown-none-elf',
+    '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+    '-ffreestanding', '-fno-stack-protector', '-fno-pic',
+    '-mno-red-zone', '-mno-mmx', '-mno-sse', '-mno-sse2', '-mcmodel=kernel', '-c',
+    (Join-Path $repoRoot 'kernel\shell.c'), '-o', $shellObjectFile
+)
+& $clang @shellCompileArgs
+if ($LASTEXITCODE -ne 0) {
+    throw "Clang failed to compile the shell with exit code $LASTEXITCODE."
+}
+
+$linkArgs = @('-nostdlib', '-static', '-T', (Join-Path $repoRoot 'kernel\linker.ld'), '-o', $kernelFile, $objectFile, $keyboardObjectFile, $shellObjectFile)
 & $lld @linkArgs
 if ($LASTEXITCODE -ne 0) {
     throw "LLD failed with exit code $LASTEXITCODE."

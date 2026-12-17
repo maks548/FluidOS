@@ -1,8 +1,16 @@
 #include <stdint.h>
 #include "limine.h"
 #include "keyboard.h"
+#include "shell.h"
 
 #define INPUT_CAPACITY 30
+#define HISTORY_LINES 12
+#define HISTORY_LINE_CAPACITY 44
+#define CONSOLE_PANEL_WIDTH 640
+#define CONSOLE_PANEL_HEIGHT 460
+
+static char terminal_history[HISTORY_LINES][HISTORY_LINE_CAPACITY + 1];
+static uint32_t terminal_history_count = 0;
 
 /* Limine scans these marker sections to recognise the kernel protocol. */
 __attribute__((used, section(".limine_requests_start"), aligned(8)))
@@ -192,7 +200,8 @@ static void fill_rect(struct limine_framebuffer *framebuffer,
 static int valid_framebuffer(const struct limine_framebuffer *framebuffer) {
     return framebuffer != 0 && framebuffer->address != 0 &&
            framebuffer->width > 0 && framebuffer->height > 0 &&
-           framebuffer->width >= 640 && framebuffer->height >= 220 &&
+           framebuffer->width >= CONSOLE_PANEL_WIDTH &&
+           framebuffer->height >= CONSOLE_PANEL_HEIGHT + 20 &&
            framebuffer->bpp == 32 &&
            framebuffer->memory_model == LIMINE_FRAMEBUFFER_RGB &&
            framebuffer->pitch >= framebuffer->width * sizeof(uint32_t) &&
@@ -204,18 +213,87 @@ static int valid_framebuffer(const struct limine_framebuffer *framebuffer) {
            framebuffer->blue_mask_shift + framebuffer->blue_mask_size <= 32;
 }
 
-static void draw_keyboard_screen(struct limine_framebuffer *framebuffer,
-                                 const char *input, int enter_received) {
-    const char *title = "FluidOS keyboard demo";
-    const char *subtitle = "type a line and press enter";
-    uint32_t title_scale = framebuffer->width >= 800 ? 4 : 2;
-    uint32_t subtitle_scale = title_scale / 2;
-    uint64_t title_width = string_length(title) * 6 * title_scale - title_scale;
-    uint64_t subtitle_width = string_length(subtitle) * 6 * subtitle_scale - subtitle_scale;
-    uint64_t panel_width = title_width + 64;
-    uint64_t panel_height = 190;
-    uint64_t panel_x = (framebuffer->width - panel_width) / 2;
-    uint64_t panel_y = (framebuffer->height - panel_height) / 2;
+static void history_clear(void) {
+    terminal_history_count = 0;
+    for (uint32_t line = 0; line < HISTORY_LINES; ++line) {
+        terminal_history[line][0] = '\0';
+    }
+}
+
+static void history_add(const char *text) {
+    if (terminal_history_count == HISTORY_LINES) {
+        for (uint32_t line = 1; line < HISTORY_LINES; ++line) {
+            for (uint32_t column = 0; column <= HISTORY_LINE_CAPACITY; ++column) {
+                terminal_history[line - 1][column] = terminal_history[line][column];
+            }
+        }
+        terminal_history_count = HISTORY_LINES - 1;
+    }
+
+    char *destination = terminal_history[terminal_history_count];
+    uint32_t column = 0;
+    while (text[column] != '\0' && column < HISTORY_LINE_CAPACITY) {
+        destination[column] = text[column];
+        ++column;
+    }
+    destination[column] = '\0';
+    ++terminal_history_count;
+}
+
+static void history_add_command(const char *command) {
+    char line[HISTORY_LINE_CAPACITY + 1];
+    const char prefix[] = "cmd ";
+    uint32_t column = 0;
+    while (prefix[column] != '\0') {
+        line[column] = prefix[column];
+        ++column;
+    }
+    uint32_t source = 0;
+    while (command[source] != '\0' && column < HISTORY_LINE_CAPACITY) {
+        line[column++] = command[source++];
+    }
+    line[column] = '\0';
+    history_add(line);
+}
+
+static void execute_command(const char *input) {
+    const char *argument;
+    shell_command_t command = shell_parse(input, &argument);
+
+    if (command == SHELL_COMMAND_EMPTY) {
+        return;
+    }
+
+    history_add_command(input);
+    switch (command) {
+        case SHELL_COMMAND_HELP:
+            history_add("commands help clear echo about");
+            history_add("example echo hello");
+            break;
+        case SHELL_COMMAND_CLEAR:
+            history_clear();
+            break;
+        case SHELL_COMMAND_ECHO:
+            history_add(argument);
+            break;
+        case SHELL_COMMAND_ABOUT:
+            history_add("FluidOS x86 64 kernel");
+            history_add("commands are built into kernel");
+            break;
+        case SHELL_COMMAND_UNKNOWN:
+            history_add("unknown command");
+            history_add("type help for commands");
+            break;
+        case SHELL_COMMAND_EMPTY:
+            break;
+    }
+}
+
+static void draw_console(struct limine_framebuffer *framebuffer, const char *input) {
+    const char *title = "FluidOS shell";
+    const char *subtitle = "type help for commands";
+    uint64_t panel_x = (framebuffer->width - CONSOLE_PANEL_WIDTH) / 2;
+    uint64_t panel_y = (framebuffer->height - CONSOLE_PANEL_HEIGHT) / 2;
 
     uint32_t background = colour(9, 15, 26,
                                 framebuffer->red_mask_size, framebuffer->red_mask_shift,
@@ -243,26 +321,22 @@ static void draw_keyboard_screen(struct limine_framebuffer *framebuffer,
                                    framebuffer->blue_mask_size, framebuffer->blue_mask_shift);
 
     fill_screen(framebuffer, background);
-    fill_rect(framebuffer, panel_x, panel_y, panel_width, panel_height, panel);
-    fill_rect(framebuffer, panel_x, panel_y, panel_width, 4, accent);
-    draw_text(framebuffer, title,
-              (framebuffer->width - title_width) / 2,
-              panel_y + 24, title_scale, title_colour);
-    draw_text(framebuffer, subtitle,
-              (framebuffer->width - subtitle_width) / 2,
-              panel_y + 66, subtitle_scale, subtitle_colour);
-    draw_text(framebuffer, "input", panel_x + 40, panel_y + 112,
-              subtitle_scale, subtitle_colour);
+    fill_rect(framebuffer, panel_x, panel_y, CONSOLE_PANEL_WIDTH, CONSOLE_PANEL_HEIGHT, panel);
+    fill_rect(framebuffer, panel_x, panel_y, CONSOLE_PANEL_WIDTH, 4, accent);
+    draw_text(framebuffer, title, panel_x + 36, panel_y + 24, 4, title_colour);
+    draw_text(framebuffer, subtitle, panel_x + 36, panel_y + 62, 2, subtitle_colour);
 
-    /* A full redraw keeps cursor and Enter feedback simple in this first demo. */
-    fill_rect(framebuffer, panel_x + 104, panel_y + 108, 30 * 12 + 4, 20, panel);
-    draw_text(framebuffer, input, panel_x + 104, panel_y + 112, 2, input_colour);
-    uint64_t cursor_x = panel_x + 104 + string_length(input) * 12;
-    fill_rect(framebuffer, cursor_x, panel_y + 112, 2, 14, accent);
-    if (enter_received) {
-        draw_text(framebuffer, "enter received", panel_x + 40, panel_y + 154,
-                  subtitle_scale, accent);
+    for (uint32_t line = 0; line < terminal_history_count; ++line) {
+        draw_text(framebuffer, terminal_history[line], panel_x + 36,
+                  panel_y + 104 + line * 20, 2, subtitle_colour);
     }
+
+    draw_text(framebuffer, "cmd", panel_x + 36, panel_y + 392, 2, accent);
+    draw_text(framebuffer, input, panel_x + 84, panel_y + 392, 2, input_colour);
+    uint64_t cursor_x = panel_x + 84 + string_length(input) * 12;
+    fill_rect(framebuffer, cursor_x, panel_y + 392, 2, 14, accent);
+    draw_text(framebuffer, "enter runs command", panel_x + 36,
+              panel_y + 428, 2, subtitle_colour);
 }
 
 __attribute__((noreturn)) void kernel_main(void) {
@@ -283,8 +357,7 @@ __attribute__((noreturn)) void kernel_main(void) {
     struct limine_framebuffer *framebuffer = response->framebuffers[0];
     char input[INPUT_CAPACITY + 1] = {0};
     uint32_t input_length = 0;
-    int enter_received = 0;
-    draw_keyboard_screen(framebuffer, input, enter_received);
+    draw_console(framebuffer, input);
 
     for (;;) {
         char character;
@@ -296,22 +369,20 @@ __attribute__((noreturn)) void kernel_main(void) {
         if (character == '\b') {
             if (input_length > 0) {
                 input[--input_length] = '\0';
-                enter_received = 0;
-                draw_keyboard_screen(framebuffer, input, enter_received);
+                draw_console(framebuffer, input);
             }
         } else if (character == '\n') {
-            serial_write("Typed: ");
+            execute_command(input);
+            serial_write("Command: ");
             serial_write(input);
             serial_write("\n");
             input_length = 0;
             input[0] = '\0';
-            enter_received = 1;
-            draw_keyboard_screen(framebuffer, input, enter_received);
+            draw_console(framebuffer, input);
         } else if (input_length < INPUT_CAPACITY) {
             input[input_length++] = character;
             input[input_length] = '\0';
-            enter_received = 0;
-            draw_keyboard_screen(framebuffer, input, enter_received);
+            draw_console(framebuffer, input);
         }
     }
 }

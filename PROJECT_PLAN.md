@@ -20,7 +20,7 @@ FluidOS is an independently developed operating system and a learning project. I
 3. Add a small FluidOS boot menu. At this stage, menu entries can select how the kernel starts; an installer or live environment is future userspace work.
 4. Learn CPU startup, exceptions, interrupts, memory maps, and paging in small working steps.
 5. Once the kernel can boot reliably, study and implement a custom bootloader as a separate milestone.
-6. Add a text console and shell before beginning graphical output and GUI work.
+6. Add a text console and a small set of built-in shell commands before beginning graphical output and GUI work.
 
 ## Working agreement
 
@@ -31,4 +31,4 @@ FluidOS is an independently developed operating system and a learning project. I
 
 ## First acceptance checkpoint
 
-From a documented PowerShell workflow, build a UEFI-bootable virtual FAT volume, launch it in QEMU, select a FluidOS entry, see the kernel-start message on the serial port and framebuffer, type a short line, edit it with Backspace, and submit it with Enter. Enter sends the line to the serial output. No disk installation, ISO, desktop GUI, command shell, or physical hardware support is required for this checkpoint.
+From a documented PowerShell workflow, build a UEFI-bootable virtual FAT volume, launch it in QEMU, select a FluidOS entry, see the kernel terminal, enter built-in `help`, `clear`, `echo`, and `about` commands, and edit input with Backspace. No disk installation, ISO, desktop GUI, external program execution, or physical hardware support is required for this checkpoint.
