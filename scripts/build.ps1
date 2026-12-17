@@ -42,12 +42,13 @@ if (-not (Test-Path $efiLoader)) {
 }
 
 $objectFile = Join-Path $buildRoot 'kernel.o'
+$keyboardObjectFile = Join-Path $buildRoot 'keyboard.o'
 $kernelFile = Join-Path $buildRoot 'kernel.elf'
 $compileArgs = @(
     '--target=x86_64-unknown-none-elf',
     '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
     '-ffreestanding', '-fno-stack-protector', '-fno-pic',
-    '-mno-red-zone', '-mcmodel=kernel', '-c',
+    '-mno-red-zone', '-mno-mmx', '-mno-sse', '-mno-sse2', '-mcmodel=kernel', '-c',
     (Join-Path $repoRoot 'kernel\kernel.c'), '-o', $objectFile
 )
 & $clang @compileArgs
@@ -55,7 +56,19 @@ if ($LASTEXITCODE -ne 0) {
     throw "Clang failed with exit code $LASTEXITCODE."
 }
 
-$linkArgs = @('-nostdlib', '-static', '-T', (Join-Path $repoRoot 'kernel\linker.ld'), '-o', $kernelFile, $objectFile)
+$keyboardCompileArgs = @(
+    '--target=x86_64-unknown-none-elf',
+    '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+    '-ffreestanding', '-fno-stack-protector', '-fno-pic',
+    '-mno-red-zone', '-mno-mmx', '-mno-sse', '-mno-sse2', '-mcmodel=kernel', '-c',
+    (Join-Path $repoRoot 'kernel\keyboard.c'), '-o', $keyboardObjectFile
+)
+& $clang @keyboardCompileArgs
+if ($LASTEXITCODE -ne 0) {
+    throw "Clang failed to compile the keyboard driver with exit code $LASTEXITCODE."
+}
+
+$linkArgs = @('-nostdlib', '-static', '-T', (Join-Path $repoRoot 'kernel\linker.ld'), '-o', $kernelFile, $objectFile, $keyboardObjectFile)
 & $lld @linkArgs
 if ($LASTEXITCODE -ne 0) {
     throw "LLD failed with exit code $LASTEXITCODE."

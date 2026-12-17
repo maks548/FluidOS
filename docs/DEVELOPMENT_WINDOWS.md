@@ -51,7 +51,7 @@ Then start QEMU:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-qemu.ps1
 ```
 
-The Limine menu should select FluidOS after three seconds. The kernel prints its success line to the PowerShell window and draws a status panel in the QEMU window. Press Ctrl+C in the PowerShell window to stop the virtual machine.
+The Limine menu should select FluidOS after three seconds. The kernel draws an input panel in the QEMU window. Click the QEMU window, type letters or digits, and press Enter; Backspace edits the line. The submitted line is also printed in the PowerShell window. Press Ctrl+C in the PowerShell window to stop the virtual machine.
 
 The build script downloads the pinned Limine binary archive only if it is missing, checks its SHA-256, compiles the freestanding kernel with Clang, links it with LLD, and prepares `build/esp`. Downloaded tools and generated files stay local and are ignored by Git.
 

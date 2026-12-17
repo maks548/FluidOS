@@ -10,7 +10,7 @@ Build and boot a minimal freestanding C kernel for x86-64 in QEMU with UEFI firm
 - Compile a freestanding ELF kernel with the installed LLVM Clang and LLD toolchain.
 - Use QEMU's directory-backed virtual FAT disk for the boot files. QEMU's Windows `vvfat` backend requires the `rw` option in this setup, so its guest-visible directory is only the generated `build/esp` tree. It contains copies of the boot files, never a host or physical disk. A distributable ISO is a later milestone.
 - Use the QEMU-bundled x86-64 UEFI firmware. Do not attach any host physical disk.
-- Print `FluidOS kernel reached` to the emulated serial port and draw a small status panel on the UEFI framebuffer, then halt. This is a simple, observable first proof.
+- Print `FluidOS kernel reached` to the emulated serial port and draw a small status panel on the UEFI framebuffer. The first version halted after drawing; keyboard polling was added in Milestone 002.
 - Do not require NASM for this milestone; use C/Clang's inline x86 I/O instructions for the serial message.
 
 ## Acceptance criteria
@@ -37,7 +37,10 @@ On 2026-12-16, the documented build command compiled `kernel/kernel.c` with Clan
 
 ## Source files and responsibilities
 
-- `kernel/kernel.c` declares the Limine framebuffer request, initializes COM1, contains the small 5×7 glyph patterns, converts RGB colors to the framebuffer's channel layout, fills the screen, draws the text, and halts the CPU.
+- `kernel/kernel.c` declares the Limine framebuffer request, initializes COM1, contains the small 5×7 glyph patterns, converts RGB colors to the framebuffer's channel layout, draws the input panel, and connects it to the keyboard reader.
+- `kernel/keyboard.c` polls the emulated PS/2 controller, translates Set 1 scan codes to letters and digits, tracks Shift, and reports Backspace and Enter.
+- `kernel/keyboard.h` declares the small polling interface shared with the kernel.
+- `scripts/build.ps1` compiles the kernel without MMX/SSE until the kernel initializes that processor state.
 - `kernel/limine.h` contains only the Limine framebuffer request/response structures and RGB memory-model constant needed by this kernel. Its field layout and request ID match the official 0BSD header linked in the source comment.
 - `kernel/linker.ld` places the kernel in the x86-64 higher half, keeps Limine's request-marker and request sections in the ELF, and discards compiler metadata that the freestanding kernel does not need.
 - `limine.conf` gives Limine a menu entry and the path to `boot/kernel.elf`.
