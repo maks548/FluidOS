@@ -24,13 +24,13 @@ FluidOS is an independently developed operating system and a learning project. I
 
 ## Current development order
 
-- The kernel has virtual TTY consoles, a command table, a boot memory map, a physical page allocator and CPU exception handlers.
+- The kernel has virtual TTY consoles, a command table, a boot memory map, a physical page allocator, CPU exception handlers and a RAM filesystem.
 - Next, establish the kernel GDT and TSS and route hardware interrupts, then add a timer and interrupt driven keyboard input.
 - Build virtual memory management and a kernel heap on top of physical pages.
-- Add storage and a filesystem, user mode processes and system calls before building an installer.
+- Add storage and persistent filesystems, user mode processes and system calls before building an installer.
 - Continue toward a graphical desktop after the core interfaces are stable.
 
-See [Milestone 006](docs/BOOT-MILESTONE-006.md) and [Milestone 007](docs/BOOT-MILESTONE-007.md) for current limits and commands.
+See [Milestone 006](docs/BOOT-MILESTONE-006.md), [Milestone 007](docs/BOOT-MILESTONE-007.md) and [Milestone 008](docs/BOOT-MILESTONE-008.md) for current limits and commands.
 
 ## Working agreement
 

@@ -1,0 +1,183 @@
+#include "ramfs.h"
+
+static fs_node_t nodes[RAMFS_NODES];
+static uint32_t directory_users[RAMFS_NODES];
+
+const fs_node_t *ramfs_node(uint32_t index) {
+    return index < RAMFS_NODES && nodes[index].used ? &nodes[index] : 0;
+}
+
+static int same_name(const char *a, const char *b) {
+    while (*a && *a == *b) { ++a; ++b; }
+    return *a == *b;
+}
+
+static uint32_t child(uint32_t parent, const char *name) {
+    for (uint32_t i = 1; i < RAMFS_NODES; ++i)
+        if (nodes[i].used && nodes[i].parent == parent && same_name(nodes[i].name, name))
+            return i;
+    return RAMFS_NODES;
+}
+
+/* In parent mode return the directory and final name without looking it up. */
+static fs_result_t walk(uint32_t cwd, const char *path, int parent_mode,
+                        uint32_t *result, char *final_name) {
+    if (!path || !*path || !ramfs_node(cwd) || !nodes[cwd].directory) return FS_BAD_PATH;
+    uint32_t current = *path == '/' ? RAMFS_ROOT : cwd;
+    while (*path == '/') ++path;
+    if (!*path) {
+        if (parent_mode) return FS_BAD_PATH;
+        *result = current;
+        return FS_OK;
+    }
+    for (;;) {
+        char name[RAMFS_NAME];
+        uint32_t length = 0;
+        while (*path && *path != '/') {
+            if (length == RAMFS_NAME - 1) return FS_BAD_PATH;
+            name[length++] = *path++;
+        }
+        name[length] = '\0';
+        int slash = *path == '/';
+        while (*path == '/') ++path;
+        if (!nodes[current].directory) return FS_NOT_DIRECTORY;
+        if (!*path && parent_mode) {
+            if (same_name(name, ".") || same_name(name, "..")) return FS_BAD_PATH;
+            for (uint32_t i = 0; i <= length; ++i) final_name[i] = name[i];
+            *result = current;
+            return FS_OK;
+        }
+        if (same_name(name, "..")) current = nodes[current].parent;
+        else if (!same_name(name, ".")) {
+            current = child(current, name);
+            if (current == RAMFS_NODES) return FS_NOT_FOUND;
+        }
+        if (!*path) {
+            if (slash && !nodes[current].directory) return FS_NOT_DIRECTORY;
+            *result = current;
+            return FS_OK;
+        }
+    }
+}
+
+fs_result_t ramfs_lookup(uint32_t cwd, const char *path, uint32_t *node) {
+    return walk(cwd, path, 0, node, 0);
+}
+
+fs_result_t ramfs_create(uint32_t cwd, const char *path, int directory) {
+    uint32_t parent;
+    char name[RAMFS_NAME];
+    fs_result_t result = walk(cwd, path, 1, &parent, name);
+    if (result != FS_OK) return result;
+    if (child(parent, name) != RAMFS_NODES) return FS_EXISTS;
+    for (uint32_t i = 1; i < RAMFS_NODES; ++i) {
+        if (nodes[i].used) continue;
+        nodes[i].parent = parent;
+        nodes[i].directory = !!directory;
+        nodes[i].size = 0;
+        nodes[i].data[0] = '\0';
+        uint32_t j = 0;
+        do { nodes[i].name[j] = name[j]; } while (name[j++]);
+        nodes[i].used = 1;
+        return FS_OK;
+    }
+    return FS_FULL;
+}
+
+fs_result_t ramfs_write(uint32_t cwd, const char *path, const char *text, int append) {
+    uint32_t index;
+    fs_result_t result = ramfs_lookup(cwd, path, &index);
+    if (result == FS_NOT_FOUND) {
+        result = ramfs_create(cwd, path, 0);
+        if (result == FS_OK) result = ramfs_lookup(cwd, path, &index);
+    }
+    if (result != FS_OK) return result;
+    if (nodes[index].directory) return FS_IS_DIRECTORY;
+    uint32_t pos = append ? nodes[index].size : 0, end = pos;
+    while (text[end - pos]) {
+        if (end == RAMFS_FILE_SIZE) return FS_TOO_LARGE;
+        ++end;
+    }
+    for (uint32_t i = pos; i < end; ++i) nodes[index].data[i] = text[i - pos];
+    nodes[index].data[end] = '\0';
+    nodes[index].size = end;
+    return FS_OK;
+}
+
+fs_result_t ramfs_remove(uint32_t cwd, const char *path) {
+    uint32_t index;
+    fs_result_t result = ramfs_lookup(cwd, path, &index);
+    if (result != FS_OK) return result;
+    if (nodes[index].directory) return FS_IS_DIRECTORY;
+    nodes[index].used = 0;
+    return FS_OK;
+}
+
+void ramfs_change_directory(uint32_t old_directory, uint32_t new_directory) {
+    if (old_directory < RAMFS_NODES && directory_users[old_directory])
+        --directory_users[old_directory];
+    if (new_directory < RAMFS_NODES) ++directory_users[new_directory];
+}
+
+fs_result_t ramfs_rmdir(uint32_t cwd, const char *path) {
+    uint32_t index;
+    fs_result_t result = ramfs_lookup(cwd, path, &index);
+    if (result != FS_OK) return result;
+    if (!nodes[index].directory) return FS_NOT_DIRECTORY;
+    if (index == RAMFS_ROOT || directory_users[index]) return FS_BUSY;
+    for (uint32_t i = 1; i < RAMFS_NODES; ++i)
+        if (nodes[i].used && nodes[i].parent == index) return FS_NOT_EMPTY;
+    nodes[index].used = 0;
+    return FS_OK;
+}
+
+fs_result_t ramfs_copy(uint32_t cwd, const char *source, const char *destination) {
+    uint32_t index;
+    fs_result_t result = ramfs_lookup(cwd, source, &index);
+    if (result != FS_OK) return result;
+    if (nodes[index].directory) return FS_IS_DIRECTORY;
+    result = ramfs_create(cwd, destination, 0);
+    if (result != FS_OK) return result;
+    return ramfs_write(cwd, destination, nodes[index].data, 0);
+}
+
+fs_result_t ramfs_move(uint32_t cwd, const char *source, const char *destination) {
+    uint32_t index, parent;
+    char name[RAMFS_NAME];
+    fs_result_t result = ramfs_lookup(cwd, source, &index);
+    if (result != FS_OK) return result;
+    if (index == RAMFS_ROOT) return FS_BUSY;
+    result = walk(cwd, destination, 1, &parent, name);
+    if (result != FS_OK) return result;
+    uint32_t existing = child(parent, name);
+    if (existing == index) return FS_OK;
+    if (existing != RAMFS_NODES) return FS_EXISTS;
+    for (uint32_t ancestor = parent;; ancestor = nodes[ancestor].parent) {
+        if (ancestor == index) return FS_BAD_PATH;
+        if (ancestor == RAMFS_ROOT) break;
+    }
+    nodes[index].parent = parent;
+    uint32_t i = 0;
+    do { nodes[index].name[i] = name[i]; } while (name[i++]);
+    return FS_OK;
+}
+
+void ramfs_init(void) {
+    for (uint32_t i = 0; i < RAMFS_NODES; ++i) {
+        nodes[i].used = 0;
+        directory_users[i] = 0;
+    }
+    nodes[0].used = nodes[0].directory = 1;
+    nodes[0].parent = nodes[0].size = 0;
+    nodes[0].name[0] = nodes[0].data[0] = '\0';
+    ramfs_create(0, "/home", 1);
+    ramfs_create(0, "/tmp", 1);
+}
+
+const char *ramfs_error(fs_result_t result) {
+    static const char *const errors[] = {
+        "OK", "Not found", "Not a directory", "Already exists", "Filesystem full",
+        "Invalid path", "Is a directory", "File too large", "Directory not empty", "Directory in use"
+    };
+    return (unsigned int)result < sizeof(errors) / sizeof(errors[0]) ? errors[result] : "Unknown error";
+}

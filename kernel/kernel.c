@@ -7,6 +7,7 @@
 #include "memory.h"
 #include "pmm.h"
 #include "interrupts.h"
+#include "ramfs.h"
 
 /* Limine scans these marker sections to recognise the kernel protocol. */
 __attribute__((used, section(".limine_requests_start"), aligned(8)))
@@ -40,6 +41,7 @@ static volatile uint64_t limine_requests_end[] = {
 };
 
 static tty_t terminals[2];
+static uint32_t working_directories[2];
 
 static inline void outb(uint16_t port, uint8_t value) {
     __asm__ volatile("outb %0, %1" : : "a"(value), "Nd"(port));
@@ -74,6 +76,7 @@ __attribute__((noreturn)) void kernel_main(void) {
     serial_write(interrupts_breakpoint_check() ? "Exception handler check passed\n" :
                  "Exception handler check failed\n");
     memory_init(memmap_request.response);
+    ramfs_init();
     uint64_t first_page = pmm_allocate();
     uint64_t second_page = pmm_allocate();
     if (first_page && second_page && first_page != second_page &&
@@ -91,6 +94,7 @@ __attribute__((noreturn)) void kernel_main(void) {
     struct limine_framebuffer *fb = response->framebuffers[0];
     unsigned int active = 0;
     for (unsigned int i = 0; i < 2; ++i) {
+        ramfs_change_directory(RAMFS_ROOT, RAMFS_ROOT);
         tty_init(&terminals[i]);
         tty_write(&terminals[i], "FluidOS console\nType help for commands.\n");
         shell_prompt(&terminals[i]);
@@ -115,7 +119,7 @@ __attribute__((noreturn)) void kernel_main(void) {
                 serial_write("Command: ");
                 serial_write(command);
                 serial_write("\n");
-                shell_execute(tty, command);
+                shell_execute(tty, &working_directories[active], command);
                 shell_prompt(tty);
             }
         }

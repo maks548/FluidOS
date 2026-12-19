@@ -1,5 +1,6 @@
 #include "shell.h"
 #include "memory.h"
+#include "fs_commands.h"
 
 typedef void (*command_handler_t)(tty_t *, const char *);
 typedef struct {
@@ -50,6 +51,7 @@ static void command_help(tty_t *tty, const char *args) {
         tty_write(tty, commands[i].description);
         tty_write(tty, "\n");
     }
+    fs_commands_help(tty);
 }
 
 static char lower(char c) {
@@ -60,7 +62,7 @@ void shell_prompt(tty_t *tty) {
     tty_begin_line(tty, "fluid> ");
 }
 
-void shell_execute(tty_t *tty, const char *input) {
+void shell_execute(tty_t *tty, uint32_t *cwd, const char *input) {
     while (*input == ' ') ++input;
     if (!*input) return;
     const char *end = input;
@@ -76,5 +78,10 @@ void shell_execute(tty_t *tty, const char *input) {
             return;
         }
     }
+    char name[TTY_LINE_CAPACITY + 1];
+    uint32_t length = 0;
+    while (input < end) name[length++] = lower(*input++);
+    name[length] = '\0';
+    if (fs_command_run(tty, cwd, name, args)) return;
     tty_write(tty, "Unknown command. Type help for commands.\n");
 }
