@@ -1,5 +1,6 @@
 #ifndef FLUIDOS_SHELL_H
 #define FLUIDOS_SHELL_H
+#include "tty.h"
 
 typedef enum {
     SHELL_COMMAND_EMPTY,
@@ -11,5 +12,7 @@ typedef enum {
 } shell_command_t;
 
 shell_command_t shell_parse(const char *input, const char **argument);
+void shell_execute(tty_t *tty, const char *input);
+void shell_prompt(tty_t *tty);
 
 #endif

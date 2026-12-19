@@ -81,7 +81,24 @@ if ($LASTEXITCODE -ne 0) {
     throw "Clang failed to compile the shell with exit code $LASTEXITCODE."
 }
 
-$linkArgs = @('-nostdlib', '-static', '-T', (Join-Path $repoRoot 'kernel\linker.ld'), '-o', $kernelFile, $objectFile, $keyboardObjectFile, $shellObjectFile)
+$consoleObjects = @()
+foreach ($module in @('tty', 'console_display')) {
+    $moduleObject = Join-Path $buildRoot "$module.o"
+    $moduleArgs = @(
+        '--target=x86_64-unknown-none-elf',
+        '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+        '-ffreestanding', '-fno-stack-protector', '-fno-pic',
+        '-mno-red-zone', '-mno-mmx', '-mno-sse', '-mno-sse2', '-mcmodel=kernel', '-c',
+        (Join-Path $repoRoot "kernel\$module.c"), '-o', $moduleObject
+    )
+    & $clang @moduleArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "Clang failed to compile $module with exit code $LASTEXITCODE."
+    }
+    $consoleObjects += $moduleObject
+}
+
+$linkArgs = @('-nostdlib', '-static', '-T', (Join-Path $repoRoot 'kernel\linker.ld'), '-o', $kernelFile, $objectFile, $keyboardObjectFile, $shellObjectFile) + $consoleObjects
 & $lld @linkArgs
 if ($LASTEXITCODE -ne 0) {
     throw "LLD failed with exit code $LASTEXITCODE."
@@ -89,6 +106,11 @@ if ($LASTEXITCODE -ne 0) {
 
 # Only replace the generated ESP directory inside this repository's build folder.
 if (Test-Path $espRoot) {
+    $resolvedEsp = (Resolve-Path -LiteralPath $espRoot).Path
+    $expectedEsp = [System.IO.Path]::GetFullPath((Join-Path $buildRoot 'esp'))
+    if ($resolvedEsp -ne $expectedEsp) {
+        throw "Unexpected ESP path: $resolvedEsp"
+    }
     Remove-Item -LiteralPath $espRoot -Recurse -Force
 }
 $bootDirectory = Join-Path $espRoot 'boot'

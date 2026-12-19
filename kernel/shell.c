@@ -48,3 +48,28 @@ shell_command_t shell_parse(const char *input, const char **argument) {
 
     return SHELL_COMMAND_UNKNOWN;
 }
+
+void shell_prompt(tty_t *tty) {
+    tty_begin_line(tty, "fluid> ");
+}
+
+void shell_execute(tty_t *tty, const char *input) {
+    const char *argument;
+    switch (shell_parse(input, &argument)) {
+        case SHELL_COMMAND_EMPTY: break;
+        case SHELL_COMMAND_HELP:
+            tty_write(tty, "Commands: help, clear, echo, about\nExample: echo hello\n");
+            break;
+        case SHELL_COMMAND_CLEAR: tty_clear(tty); break;
+        case SHELL_COMMAND_ECHO:
+            tty_write(tty, argument);
+            tty_write(tty, "\n");
+            break;
+        case SHELL_COMMAND_ABOUT:
+            tty_write(tty, "FluidOS x86-64 kernel\nCommands are built into the kernel\n");
+            break;
+        case SHELL_COMMAND_UNKNOWN:
+            tty_write(tty, "Unknown command. Type help for commands.\n");
+            break;
+    }
+}
