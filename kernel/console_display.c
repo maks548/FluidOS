@@ -148,15 +148,6 @@ static void draw_glyph(struct limine_framebuffer *framebuffer, char character,
     }
 }
 
-static void draw_text(struct limine_framebuffer *framebuffer, const char *text,
-                      uint64_t x, uint64_t y, uint32_t scale, uint32_t pixel) {
-    while (*text != '\0') {
-        draw_glyph(framebuffer, *text, x, y, scale, pixel);
-        x += 6 * scale;
-        ++text;
-    }
-}
-
 static void fill_rect(struct limine_framebuffer *framebuffer,
                       uint64_t x, uint64_t y, uint64_t width, uint64_t height,
                       uint32_t pixel) {
@@ -186,20 +177,18 @@ void console_display_render(struct limine_framebuffer *fb, const tty_t *tty,
     static char previous[TTY_ROWS][TTY_COLUMNS];
     static uint32_t previous_row, previous_column;
     static int initialized;
-    uint32_t scale = fb->width >= 1120 && fb->height >= 520 ? 2 : 1;
+    (void)number;
+    uint32_t scale = fb->width >= 1136 && fb->height >= 516 ? 2 : 1;
     uint32_t cell_width = 7 * scale, cell_height = 10 * scale;
-    uint64_t x = (fb->width - TTY_COLUMNS * cell_width) / 2;
-    uint64_t y = (fb->height - (TTY_ROWS + 1) * cell_height) / 2;
-    uint32_t background = colour(9, 15, 26, fb->red_mask_size, fb->red_mask_shift,
+    uint64_t x = fb->width >= TTY_COLUMNS * cell_width + 16 ? 8 : 0;
+    uint64_t y = fb->height >= TTY_ROWS * cell_height + 16 ? 8 : 0;
+    uint32_t background = colour(0, 0, 0, fb->red_mask_size, fb->red_mask_shift,
         fb->green_mask_size, fb->green_mask_shift, fb->blue_mask_size, fb->blue_mask_shift);
-    uint32_t foreground = colour(205, 222, 235, fb->red_mask_size, fb->red_mask_shift,
+    uint32_t foreground = colour(220, 220, 220, fb->red_mask_size, fb->red_mask_shift,
         fb->green_mask_size, fb->green_mask_shift, fb->blue_mask_size, fb->blue_mask_shift);
-    uint32_t accent = colour(72, 220, 190, fb->red_mask_size, fb->red_mask_shift,
-        fb->green_mask_size, fb->green_mask_shift, fb->blue_mask_size, fb->blue_mask_shift);
+    uint32_t accent = foreground;
     if (refresh || !initialized) {
         fill_screen(fb, background);
-        draw_text(fb, number == 1 ? "FluidOS | tty 1 | Alt+F1/F2 switch | Shift+PgUp/Dn scroll" :
-                  "FluidOS | tty 2 | Alt+F1/F2 switch | Shift+PgUp/Dn scroll", x, y, scale, accent);
         initialized = 1;
         refresh = 1;
     }
@@ -211,7 +200,7 @@ void console_display_render(struct limine_framebuffer *fb, const tty_t *tty,
             if (!refresh && previous[row][col] == character &&
                 cursor == old_cursor) continue;
             uint64_t cell_x = x + col * cell_width;
-            uint64_t cell_y = y + (row + 1) * cell_height;
+            uint64_t cell_y = y + row * cell_height;
             fill_rect(fb, cell_x, cell_y, cell_width, cell_height, background);
             draw_glyph(fb, character, cell_x + scale, cell_y + scale,
                        scale, foreground);
