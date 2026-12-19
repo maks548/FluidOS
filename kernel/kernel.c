@@ -10,6 +10,7 @@
 #include "ramfs.h"
 #include "timer.h"
 #include "gdt.h"
+#include "heap.h"
 
 /* Limine scans these marker sections to recognise the kernel protocol. */
 __attribute__((used, section(".limine_requests_start"), aligned(8)))
@@ -34,6 +35,12 @@ __attribute__((used, section(".limine_requests"), aligned(8)))
 static volatile struct limine_memmap_request memmap_request = {
     .id = { 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b,
             0x67cf3d9d378a806f, 0xe304acdfc50c3c62 },
+    .revision = 0, .response = 0
+};
+__attribute__((used, section(".limine_requests"), aligned(8)))
+static volatile struct limine_hhdm_request hhdm_request = {
+    .id = { 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b,
+            0x48dcf1cb8ad2b852, 0x63984e959a98244b },
     .revision = 0, .response = 0
 };
 
@@ -80,6 +87,8 @@ __attribute__((noreturn)) void kernel_main(void) {
     serial_write(interrupts_breakpoint_check() ? "Exception handler check passed\n" :
                  "Exception handler check failed\n");
     memory_init(memmap_request.response);
+    heap_init(hhdm_request.response);
+    serial_write(heap_check() ? "Kernel heap check passed\n" : "Kernel heap check failed\n");
     ramfs_init();
     uint64_t first_page = pmm_allocate();
     uint64_t second_page = pmm_allocate();

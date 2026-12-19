@@ -27,12 +27,13 @@ FluidOS is an independently developed operating system and a learning project. I
 - The kernel has virtual TTY consoles, a command table, a boot memory map, a physical page allocator, CPU exception handlers and a RAM filesystem.
 - The legacy PIC routes timer and keyboard interrupts. The shell can display elapsed time with `uptime`.
 - The kernel now loads its own GDT and TSS and assigns a separate double fault stack.
-- Next, add guard pages and virtual memory management.
+- The kernel heap uses the Limine direct map and physical pages for small allocations.
+- Next, add virtual memory management and guard pages.
 - Build virtual memory management and a kernel heap on top of physical pages.
 - Add storage and persistent filesystems, user mode processes and system calls before building an installer.
 - Continue toward a graphical desktop after the core interfaces are stable.
 
-See [Milestone 006](docs/BOOT-MILESTONE-006.md), [Milestone 007](docs/BOOT-MILESTONE-007.md), [Milestone 008](docs/BOOT-MILESTONE-008.md), [Milestone 009](docs/BOOT-MILESTONE-009.md) and [Milestone 010](docs/BOOT-MILESTONE-010.md) for current limits and commands.
+See [Milestone 006](docs/BOOT-MILESTONE-006.md), [Milestone 007](docs/BOOT-MILESTONE-007.md), [Milestone 008](docs/BOOT-MILESTONE-008.md), [Milestone 009](docs/BOOT-MILESTONE-009.md), [Milestone 010](docs/BOOT-MILESTONE-010.md) and [Milestone 011](docs/BOOT-MILESTONE-011.md) for current limits and commands.
 
 ## Working agreement
 

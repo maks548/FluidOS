@@ -56,5 +56,10 @@ struct limine_memmap_request {
     uint64_t revision;
     struct limine_memmap_response *response;
 };
+struct limine_hhdm_response { uint64_t revision, offset; };
+struct limine_hhdm_request {
+    uint64_t id[4], revision;
+    struct limine_hhdm_response *response;
+};
 
 #endif
