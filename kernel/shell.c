@@ -1,6 +1,7 @@
 #include "shell.h"
 #include "memory.h"
 #include "fs_commands.h"
+#include "timer.h"
 
 typedef void (*command_handler_t)(tty_t *, const char *);
 typedef struct {
@@ -30,6 +31,7 @@ static void command_history(tty_t *tty, const char *args) {
 static void command_mem(tty_t *tty, const char *args) { (void)args; memory_print_summary(tty); }
 static void command_memmap(tty_t *tty, const char *args) { (void)args; memory_print_map(tty); }
 static void command_pages(tty_t *tty, const char *args) { (void)args; memory_print_pages(tty); }
+static void command_uptime(tty_t *tty, const char *args) { (void)args; timer_print_uptime(tty); }
 
 static const command_entry_t commands[] = {
     {"help", "List commands", command_help},
@@ -40,7 +42,8 @@ static const command_entry_t commands[] = {
     {"history", "List recent commands", command_history},
     {"mem", "Show boot memory summary", command_mem},
     {"memmap", "Show physical memory regions", command_memmap},
-    {"pages", "Show physical page allocator counts", command_pages}
+    {"pages", "Show physical page allocator counts", command_pages},
+    {"uptime", "Show elapsed kernel time", command_uptime}
 };
 
 static void command_help(tty_t *tty, const char *args) {

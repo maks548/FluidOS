@@ -6,6 +6,21 @@ static inline uint8_t inb(uint16_t port) {
     __asm__ volatile("inb %1, %0" : "=a"(value) : "Nd"(port));
     return value;
 }
+static volatile uint8_t scan_queue[256];
+static volatile uint8_t queue_head, queue_tail;
+
+void keyboard_interrupt(void) {
+    uint8_t status = inb(0x64);
+    if (status & 1u) {
+        uint8_t scan = inb(0x60);
+        uint8_t next = (uint8_t)(queue_head + 1);
+        if (!(status & 0x20u) && next != queue_tail) {
+            scan_queue[queue_head] = scan;
+            queue_head = next;
+        }
+    }
+    __asm__ volatile("outb %0, %1" : : "a"((uint8_t)0x20), "Nd"((uint16_t)0x20));
+}
 
 /* Translated PS/2 Set 1, US layout. */
 static const char normal[128] = {
@@ -30,10 +45,9 @@ static const char shifted[128] = {
 
 int keyboard_poll_event(key_event_t *event) {
     static int left_shift, right_shift, left_alt, right_alt, extended;
-    uint8_t status = inb(0x64);
-    if (!(status & 1u)) return 0;
-    uint8_t scan = inb(0x60);
-    if (status & 0x20u) return 0;
+    if (queue_tail == queue_head) return 0;
+    uint8_t scan = scan_queue[queue_tail];
+    queue_tail = (uint8_t)(queue_tail + 1);
     if (scan == 0xe0) { extended = 1; return 0; }
     if (scan == 0xe1) { extended = 0; return 0; }
     int was_extended = extended;

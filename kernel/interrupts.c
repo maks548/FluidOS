@@ -1,5 +1,7 @@
 #include <stdint.h>
 #include "interrupts.h"
+#include "timer.h"
+#include "keyboard.h"
 
 struct idt_gate {
     uint16_t offset_low, selector;
@@ -19,6 +21,8 @@ struct exception_frame {
 };
 
 extern const uint64_t exception_vectors[32];
+extern void timer_irq_entry(void);
+extern void keyboard_irq_entry(void);
 static struct idt_gate idt[256] __attribute__((aligned(16)));
 static volatile unsigned int breakpoint_count;
 
@@ -32,6 +36,14 @@ static void log_hex(uint64_t value) {
 }
 
 void exception_dispatch(const struct exception_frame *frame) {
+    if (frame->vector == 32) {
+        timer_interrupt();
+        return;
+    }
+    if (frame->vector == 33) {
+        keyboard_interrupt();
+        return;
+    }
     if (frame->vector == 3) {
         ++breakpoint_count;
         return;
@@ -60,8 +72,9 @@ void interrupts_init(void) {
         idt[i].ist = idt[i].attributes = 0;
         idt[i].offset_high = idt[i].reserved = 0;
     }
-    for (unsigned int i = 0; i < 32; ++i) {
-        uint64_t address = exception_vectors[i];
+    for (unsigned int i = 0; i <= 33; ++i) {
+        uint64_t address = i == 32 ? (uint64_t)timer_irq_entry :
+                           i == 33 ? (uint64_t)keyboard_irq_entry : exception_vectors[i];
         idt[i].offset_low = (uint16_t)address;
         idt[i].selector = selector;
         idt[i].attributes = 0x8e;

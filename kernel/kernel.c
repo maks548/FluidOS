@@ -8,6 +8,7 @@
 #include "pmm.h"
 #include "interrupts.h"
 #include "ramfs.h"
+#include "timer.h"
 
 /* Limine scans these marker sections to recognise the kernel protocol. */
 __attribute__((used, section(".limine_requests_start"), aligned(8)))
@@ -100,10 +101,11 @@ __attribute__((noreturn)) void kernel_main(void) {
         shell_prompt(&terminals[i]);
     }
     console_display_render(fb, &terminals[active], active + 1, 1);
+    timer_start();
     for (;;) {
         key_event_t event;
         if (!keyboard_poll_event(&event)) {
-            __asm__ volatile("pause");
+            __asm__ volatile("hlt");
             continue;
         }
         if (event.alt && (event.kind == KEY_F1 || event.kind == KEY_F2)) {

@@ -151,7 +151,19 @@ exception_31:
     pushq $31
     jmp exception_common
 
-exception_common:
+.global timer_irq_entry
+timer_irq_entry:
+    pushq $0
+    pushq $32
+    jmp exception_common
+
+.global keyboard_irq_entry
+keyboard_irq_entry:
+    pushq $0
+    pushq $33
+    jmp exception_common
+
+ exception_common:
     cld
     pushq %rax
     pushq %rbx

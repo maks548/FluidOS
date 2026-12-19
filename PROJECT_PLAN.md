@@ -25,12 +25,13 @@ FluidOS is an independently developed operating system and a learning project. I
 ## Current development order
 
 - The kernel has virtual TTY consoles, a command table, a boot memory map, a physical page allocator, CPU exception handlers and a RAM filesystem.
-- Next, establish the kernel GDT and TSS and route hardware interrupts, then add a timer and interrupt driven keyboard input.
+- The legacy PIC routes timer and keyboard interrupts. The shell can display elapsed time with `uptime`.
+- Next, establish the kernel GDT and TSS and improve exception stacks.
 - Build virtual memory management and a kernel heap on top of physical pages.
 - Add storage and persistent filesystems, user mode processes and system calls before building an installer.
 - Continue toward a graphical desktop after the core interfaces are stable.
 
-See [Milestone 006](docs/BOOT-MILESTONE-006.md), [Milestone 007](docs/BOOT-MILESTONE-007.md) and [Milestone 008](docs/BOOT-MILESTONE-008.md) for current limits and commands.
+See [Milestone 006](docs/BOOT-MILESTONE-006.md), [Milestone 007](docs/BOOT-MILESTONE-007.md), [Milestone 008](docs/BOOT-MILESTONE-008.md) and [Milestone 009](docs/BOOT-MILESTONE-009.md) for current limits and commands.
 
 ## Working agreement
 
