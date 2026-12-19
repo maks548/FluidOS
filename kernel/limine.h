@@ -61,5 +61,14 @@ struct limine_hhdm_request {
     uint64_t id[4], revision;
     struct limine_hhdm_response *response;
 };
+struct limine_file_prefix { uint64_t revision; void *address; uint64_t size; };
+struct limine_executable_file_response {
+    uint64_t revision;
+    struct limine_file_prefix *executable_file;
+};
+struct limine_executable_file_request {
+    uint64_t id[4], revision;
+    struct limine_executable_file_response *response;
+};
 
 #endif

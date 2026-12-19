@@ -13,6 +13,7 @@
 #include "heap.h"
 #include "diskfs.h"
 #include "user.h"
+#include "installer.h"
 
 /* Limine scans these marker sections to recognise the kernel protocol. */
 __attribute__((used, section(".limine_requests_start"), aligned(8)))
@@ -43,6 +44,12 @@ __attribute__((used, section(".limine_requests"), aligned(8)))
 static volatile struct limine_hhdm_request hhdm_request = {
     .id = { 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b,
             0x48dcf1cb8ad2b852, 0x63984e959a98244b },
+    .revision = 0, .response = 0
+};
+__attribute__((used, section(".limine_requests"), aligned(8)))
+static volatile struct limine_executable_file_request executable_request = {
+    .id = { 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b,
+            0xad97e90e83f1ed67, 0x31eb5d1c5ff23b69 },
     .revision = 0, .response = 0
 };
 
@@ -102,6 +109,7 @@ __attribute__((noreturn)) void kernel_main(void) {
     memory_init(memmap_request.response);
     heap_init(hhdm_request.response);
     user_init(hhdm_request.response);
+    installer_init(executable_request.response);
     serial_write(heap_check() ? "Kernel heap check passed\n" : "Kernel heap check failed\n");
     ramfs_init();
     diskfs_init();

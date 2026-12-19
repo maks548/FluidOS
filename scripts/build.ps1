@@ -82,7 +82,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $consoleObjects = @()
-foreach ($module in @('tty', 'console_display', 'memory', 'pmm', 'interrupts', 'ramfs', 'fs_commands', 'timer', 'gdt', 'heap', 'ata', 'diskfs', 'memory_ops', 'editor', 'user')) {
+foreach ($module in @('tty', 'console_display', 'memory', 'pmm', 'interrupts', 'ramfs', 'fs_commands', 'timer', 'gdt', 'heap', 'ata', 'diskfs', 'memory_ops', 'editor', 'user', 'installer')) {
     $moduleObject = Join-Path $buildRoot "$module.o"
     $moduleArgs = @(
         '--target=x86_64-unknown-none-elf',
@@ -112,7 +112,7 @@ if ($LASTEXITCODE -ne 0) { throw 'User program compilation failed.' }
 & $lld '-static' '-nostdlib' '-T' (Join-Path $repoRoot 'user\linker.ld') '-o' $helloElf $helloObject
 if ($LASTEXITCODE -ne 0) { throw 'User program linking failed.' }
 $userObjects = @()
-foreach ($assembly in @('user_entry', 'hello_blob')) {
+foreach ($assembly in @('user_entry', 'hello_blob', 'installer_blob')) {
     $assemblyObject = Join-Path $buildRoot "$assembly.o"
     & $clang '--target=x86_64-unknown-none-elf' '-c' '-I' $repoRoot (Join-Path $repoRoot "kernel\$assembly.S") '-o' $assemblyObject
     if ($LASTEXITCODE -ne 0) { throw "Failed to assemble $assembly." }

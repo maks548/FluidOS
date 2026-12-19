@@ -12,6 +12,7 @@
 #define TIMEOUT 1000000u
 static int present;
 static uint32_t sectors;
+static uint8_t device_select;
 
 static inline uint8_t in8(uint16_t port) {
     uint8_t value;
@@ -43,10 +44,11 @@ static int wait_status(int need_data) {
     return 0;
 }
 
-int ata_init(void) {
+static int identify_device(uint8_t slave) {
     present = 0;
+    device_select = slave ? 0x10 : 0;
     out8(CONTROL, 2); /* Poll status with device interrupts disabled. */
-    out8(DRIVE, 0xa0);
+    out8(DRIVE, 0xa0 | device_select);
     delay();
     out8(COUNT, 0); out8(LBA0, 0); out8(LBA1, 0); out8(LBA2, 0);
     out8(STATUS, 0xec);
@@ -58,10 +60,13 @@ int ata_init(void) {
     present = sectors >= 520;
     return present;
 }
+int ata_init(void) { return identify_device(0); }
+int ata_select_install_target(void) { return identify_device(1); }
+uint32_t ata_sector_count(void) { return present ? sectors : 0; }
 
 static int select_sector(uint32_t lba, uint8_t command) {
     if (!present || lba >= sectors || lba >= (1u << 28) || !wait_status(0)) return 0;
-    out8(DRIVE, (uint8_t)(0xe0 | (lba >> 24)));
+    out8(DRIVE, (uint8_t)(0xe0 | device_select | (lba >> 24)));
     delay();
     out8(COUNT, 1);
     out8(LBA0, (uint8_t)lba);

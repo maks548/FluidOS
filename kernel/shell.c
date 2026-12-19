@@ -5,6 +5,7 @@
 #include "heap.h"
 #include "diskfs.h"
 #include "user.h"
+#include "installer.h"
 
 typedef void (*command_handler_t)(tty_t *, const char *);
 typedef struct {
@@ -53,7 +54,8 @@ static const command_entry_t commands[] = {
     {"pages", "Show physical page allocator counts", command_pages},
     {"uptime", "Show elapsed kernel time", command_uptime},
     {"heap", "Show kernel heap usage", command_heap},
-    {"sync", "Save filesystem to data disk", command_sync}
+    {"sync", "Save filesystem to data disk", command_sync},
+    {"install", "Install to the dedicated virtual target", installer_command}
 };
 
 static void command_help(tty_t *tty, const char *args) {
