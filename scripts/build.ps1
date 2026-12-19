@@ -82,7 +82,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $consoleObjects = @()
-foreach ($module in @('tty', 'console_display', 'memory', 'pmm')) {
+foreach ($module in @('tty', 'console_display', 'memory', 'pmm', 'interrupts')) {
     $moduleObject = Join-Path $buildRoot "$module.o"
     $moduleArgs = @(
         '--target=x86_64-unknown-none-elf',
@@ -98,7 +98,11 @@ foreach ($module in @('tty', 'console_display', 'memory', 'pmm')) {
     $consoleObjects += $moduleObject
 }
 
-$linkArgs = @('-nostdlib', '-static', '-T', (Join-Path $repoRoot 'kernel\linker.ld'), '-o', $kernelFile, $objectFile, $keyboardObjectFile, $shellObjectFile) + $consoleObjects
+$exceptionObject = Join-Path $buildRoot 'exceptions.o'
+& $clang '--target=x86_64-unknown-none-elf' '-c' (Join-Path $repoRoot 'kernel\exceptions.S') '-o' $exceptionObject
+if ($LASTEXITCODE -ne 0) { throw "Exception stubs failed to assemble with exit code $LASTEXITCODE." }
+
+$linkArgs = @('-nostdlib', '-static', '-T', (Join-Path $repoRoot 'kernel\linker.ld'), '-o', $kernelFile, $objectFile, $keyboardObjectFile, $shellObjectFile, $exceptionObject) + $consoleObjects
 & $lld @linkArgs
 if ($LASTEXITCODE -ne 0) {
     throw "LLD failed with exit code $LASTEXITCODE."

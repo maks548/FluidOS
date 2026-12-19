@@ -6,6 +6,7 @@
 #include "console_display.h"
 #include "memory.h"
 #include "pmm.h"
+#include "interrupts.h"
 
 /* Limine scans these marker sections to recognise the kernel protocol. */
 __attribute__((used, section(".limine_requests_start"), aligned(8)))
@@ -62,11 +63,16 @@ static void serial_write(const char *text) {
     }
 }
 
+void kernel_log(const char *text) { serial_write(text); }
+
 __attribute__((noreturn)) void kernel_main(void) {
     /* Poll the PS/2 controller until interrupt handlers are available. */
     __asm__ volatile("cli");
     serial_init();
     serial_write("FluidOS kernel reached\n");
+    interrupts_init();
+    serial_write(interrupts_breakpoint_check() ? "Exception handler check passed\n" :
+                 "Exception handler check failed\n");
     memory_init(memmap_request.response);
     uint64_t first_page = pmm_allocate();
     uint64_t second_page = pmm_allocate();
