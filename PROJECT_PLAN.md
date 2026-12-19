@@ -28,6 +28,8 @@ FluidOS is an independently developed operating system and a learning project. I
 - The legacy PIC routes timer and keyboard interrupts. The shell can display elapsed time with `uptime`.
 - The kernel now loads its own GDT and TSS and assigns a separate double fault stack.
 - The kernel heap uses the Limine direct map and physical pages for small allocations.
+- The QEMU data disk stores filesystem snapshots across restarts.
+- Next, add a text editor, then user programs and an installer.
 - Next, add virtual memory management and guard pages.
 - Build virtual memory management and a kernel heap on top of physical pages.
 - Add storage and persistent filesystems, user mode processes and system calls before building an installer.

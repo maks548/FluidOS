@@ -11,6 +11,7 @@
 #include "timer.h"
 #include "gdt.h"
 #include "heap.h"
+#include "diskfs.h"
 
 /* Limine scans these marker sections to recognise the kernel protocol. */
 __attribute__((used, section(".limine_requests_start"), aligned(8)))
@@ -90,6 +91,9 @@ __attribute__((noreturn)) void kernel_main(void) {
     heap_init(hhdm_request.response);
     serial_write(heap_check() ? "Kernel heap check passed\n" : "Kernel heap check failed\n");
     ramfs_init();
+    diskfs_init();
+    serial_write(diskfs_available() ? "Persistent data disk ready\n" : "Persistent data disk unavailable\n");
+    if (diskfs_loaded()) serial_write("Persistent filesystem loaded\n");
     uint64_t first_page = pmm_allocate();
     uint64_t second_page = pmm_allocate();
     if (first_page && second_page && first_page != second_page &&

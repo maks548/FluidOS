@@ -1,6 +1,7 @@
 #include "ramfs.h"
 
 static fs_node_t nodes[RAMFS_NODES];
+static fs_node_t staging[RAMFS_NODES];
 static uint32_t directory_users[RAMFS_NODES];
 
 const fs_node_t *ramfs_node(uint32_t index) {
@@ -180,4 +181,66 @@ const char *ramfs_error(fs_result_t result) {
         "Invalid path", "Is a directory", "File too large", "Directory not empty", "Directory in use"
     };
     return (unsigned int)result < sizeof(errors) / sizeof(errors[0]) ? errors[result] : "Unknown error";
+}
+
+static void put32(uint8_t *p, uint32_t value) {
+    for (unsigned int i = 0; i < 4; ++i) p[i] = (uint8_t)(value >> (8 * i));
+}
+static uint32_t get32(const uint8_t *p) {
+    uint32_t value = 0;
+    for (unsigned int i = 0; i < 4; ++i) value |= (uint32_t)p[i] << (8 * i);
+    return value;
+}
+
+void ramfs_export(uint8_t *image) {
+    for (uint32_t i = 0; i < RAMFS_NODES; ++i) {
+        const fs_node_t *node = &nodes[i];
+        *image++ = (uint8_t)node->used;
+        *image++ = node->used ? (uint8_t)node->directory : 0;
+        put32(image, node->used ? node->parent : 0); image += 4;
+        put32(image, node->used ? node->size : 0); image += 4;
+        for (uint32_t j = 0; j < RAMFS_NAME; ++j)
+            *image++ = node->used ? (uint8_t)node->name[j] : 0;
+        for (uint32_t j = 0; j < RAMFS_FILE_SIZE; ++j)
+            *image++ = node->used && j < node->size ? (uint8_t)node->data[j] : 0;
+    }
+}
+
+int ramfs_import(const uint8_t *image) {
+    for (uint32_t i = 0; i < RAMFS_NODES; ++i) {
+        fs_node_t *node = &staging[i];
+        node->used = *image++;
+        node->directory = *image++;
+        node->parent = get32(image); image += 4;
+        node->size = get32(image); image += 4;
+        if (node->used > 1 || node->directory > 1 || node->size > RAMFS_FILE_SIZE ||
+            (node->directory && node->size)) return 0;
+        for (uint32_t j = 0; j < RAMFS_NAME; ++j) node->name[j] = (char)*image++;
+        if (node->name[RAMFS_NAME - 1]) return 0;
+        for (uint32_t j = 0; j < RAMFS_FILE_SIZE; ++j) node->data[j] = (char)*image++;
+        node->data[RAMFS_FILE_SIZE] = 0;
+        node->data[node->size] = 0;
+    }
+    if (!staging[0].used || !staging[0].directory || staging[0].parent != 0) return 0;
+    for (uint32_t i = 1; i < RAMFS_NODES; ++i) {
+        if (!staging[i].used) continue;
+        if (!staging[i].name[0] || same_name(staging[i].name, ".") ||
+            same_name(staging[i].name, "..")) return 0;
+        for (uint32_t j = 0; staging[i].name[j]; ++j)
+            if (staging[i].name[j] == '/') return 0;
+        uint32_t parent = staging[i].parent;
+        for (uint32_t depth = 0; parent != 0; ++depth) {
+            if (depth >= RAMFS_NODES || parent >= RAMFS_NODES ||
+                !staging[parent].used || !staging[parent].directory) return 0;
+            parent = staging[parent].parent;
+        }
+        for (uint32_t j = 1; j < i; ++j)
+            if (staging[j].used && staging[j].parent == staging[i].parent &&
+                same_name(staging[j].name, staging[i].name)) return 0;
+    }
+    for (uint32_t i = 0; i < RAMFS_NODES; ++i) {
+        nodes[i] = staging[i];
+        directory_users[i] = 0;
+    }
+    return 1;
 }

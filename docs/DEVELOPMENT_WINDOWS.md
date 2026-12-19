@@ -53,6 +53,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-qemu.ps1
 
 The Limine menu should select FluidOS after three seconds. Click the QEMU window and enter `help`, `echo hello`, `about`, or `clear`. Use Alt+F1 and Alt+F2 to switch terminals. See [the TTY guide](BOOT-MILESTONE-005.md) for editing and scrollback keys. Press Ctrl+C in the PowerShell window to stop the virtual machine.
 
+The launcher creates `build/fluidos-data.img` once and reuses it on later runs.
+File commands save to this virtual disk automatically. See [persistent storage](BOOT-MILESTONE-012.md).
+
 The build script downloads the pinned Limine binary archive only if it is missing, checks its SHA-256, compiles the freestanding kernel with Clang, links it with LLD, and prepares `build/esp`. Downloaded tools and generated files stay local and are ignored by Git.
 
 ## NASM

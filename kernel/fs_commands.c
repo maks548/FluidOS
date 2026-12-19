@@ -1,5 +1,6 @@
 #include "fs_commands.h"
 #include "ramfs.h"
+#include "diskfs.h"
 
 typedef void (*fs_handler_t)(tty_t *, uint32_t *, const char *);
 typedef struct { const char *name, *description; fs_handler_t run; } fs_command_t;
@@ -15,6 +16,11 @@ static void report(tty_t *tty, fs_result_t result) {
         tty_write(tty, ramfs_error(result));
         tty_write(tty, "\n");
     }
+}
+static void report_change(tty_t *tty, fs_result_t result) {
+    report(tty, result);
+    if (result == FS_OK && !diskfs_save())
+        tty_write(tty, "Warning: changes are only in RAM.\n");
 }
 
 /* Paths are a single word. The rest of the line is file content for write. */
@@ -77,13 +83,13 @@ static void cmd_ls(tty_t *tty, uint32_t *cwd, const char *args) {
 static void cmd_mkdir(tty_t *tty, uint32_t *cwd, const char *args) {
     char path[TTY_LINE_CAPACITY + 1];
     split_path(args, path);
-    report(tty, ramfs_create(*cwd, path, 1));
+    report_change(tty, ramfs_create(*cwd, path, 1));
 }
 static void cmd_touch(tty_t *tty, uint32_t *cwd, const char *args) {
     char path[TTY_LINE_CAPACITY + 1];
     split_path(args, path);
     fs_result_t result = ramfs_create(*cwd, path, 0);
-    report(tty, result == FS_EXISTS ? FS_OK : result);
+    report_change(tty, result == FS_EXISTS ? FS_OK : result);
 }
 static void cmd_cat(tty_t *tty, uint32_t *cwd, const char *args) {
     char path[TTY_LINE_CAPACITY + 1];
@@ -98,34 +104,34 @@ static void cmd_cat(tty_t *tty, uint32_t *cwd, const char *args) {
 static void cmd_write(tty_t *tty, uint32_t *cwd, const char *args) {
     char path[TTY_LINE_CAPACITY + 1];
     const char *content = split_path(args, path);
-    report(tty, ramfs_write(*cwd, path, content, 0));
+    report_change(tty, ramfs_write(*cwd, path, content, 0));
 }
 static void cmd_append(tty_t *tty, uint32_t *cwd, const char *args) {
     char path[TTY_LINE_CAPACITY + 1];
     const char *content = split_path(args, path);
-    report(tty, ramfs_write(*cwd, path, content, 1));
+    report_change(tty, ramfs_write(*cwd, path, content, 1));
 }
 static void cmd_rm(tty_t *tty, uint32_t *cwd, const char *args) {
     char path[TTY_LINE_CAPACITY + 1];
     split_path(args, path);
-    report(tty, ramfs_remove(*cwd, path));
+    report_change(tty, ramfs_remove(*cwd, path));
 }
 static void cmd_rmdir(tty_t *tty, uint32_t *cwd, const char *args) {
     char path[TTY_LINE_CAPACITY + 1];
     split_path(args, path);
-    report(tty, ramfs_rmdir(*cwd, path));
+    report_change(tty, ramfs_rmdir(*cwd, path));
 }
 static void cmd_cp(tty_t *tty, uint32_t *cwd, const char *args) {
     char source[TTY_LINE_CAPACITY + 1], destination[TTY_LINE_CAPACITY + 1];
     const char *rest = split_path(args, source);
     split_path(rest, destination);
-    report(tty, ramfs_copy(*cwd, source, destination));
+    report_change(tty, ramfs_copy(*cwd, source, destination));
 }
 static void cmd_mv(tty_t *tty, uint32_t *cwd, const char *args) {
     char source[TTY_LINE_CAPACITY + 1], destination[TTY_LINE_CAPACITY + 1];
     const char *rest = split_path(args, source);
     split_path(rest, destination);
-    report(tty, ramfs_move(*cwd, source, destination));
+    report_change(tty, ramfs_move(*cwd, source, destination));
 }
 static void cmd_stat(tty_t *tty, uint32_t *cwd, const char *args) {
     char path[TTY_LINE_CAPACITY + 1], digits[11];
