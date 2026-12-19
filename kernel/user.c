@@ -1,5 +1,6 @@
 #include "user.h"
 #include "pmm.h"
+#include "ramfs.h"
 
 #define PAGE 4096ULL
 #define ADDRESS_MASK 0x000ffffffffff000ULL
@@ -29,6 +30,9 @@ static tty_t *output;
 
 void user_init(const struct limine_hhdm_response *hhdm) {
     direct = hhdm ? hhdm->offset : 0;
+}
+int user_mount_programs(void) {
+    return ramfs_mount_program(hello_elf_start, (uint32_t)(hello_elf_end - hello_elf_start));
 }
 static uint64_t new_page(void) {
     if (owned_count == MAX_PAGES) return 0;
@@ -75,9 +79,7 @@ static int readable(uint64_t address) {
     for (unsigned int i = 0; i < mapped_count; ++i) if (mapped[i] == page) return 1;
     return 0;
 }
-static int load_hello(uint64_t root, uint64_t *entry) {
-    const uint8_t *image = hello_elf_start;
-    uint64_t size = (uint64_t)(hello_elf_end - hello_elf_start);
+static int load_elf(uint64_t root, const uint8_t *image, uint64_t size, uint64_t *entry) {
     if (size < sizeof(struct elf_header)) return 0;
     const struct elf_header *elf = (const struct elf_header *)image;
     if (elf->ident[0] != 0x7f || elf->ident[1] != 'E' || elf->ident[2] != 'L' ||
@@ -108,8 +110,24 @@ static int load_hello(uint64_t root, uint64_t *entry) {
     return 1;
 }
 
-void user_run_hello(tty_t *tty) {
-    if (!direct || running) { tty_write(tty, "User mode unavailable.\n"); return; }
+int user_run_path(tty_t *tty, uint32_t cwd, const char *path) {
+    char absolute[TTY_LINE_CAPACITY + 6];
+    int has_slash = 0;
+    for (unsigned int i = 0; path[i]; ++i) if (path[i] == '/') has_slash = 1;
+    if (!has_slash) {
+        const char prefix[] = "/bin/";
+        unsigned int i = 0;
+        while (prefix[i]) { absolute[i] = prefix[i]; ++i; }
+        unsigned int j = 0;
+        while (path[j] && i < sizeof(absolute) - 1) absolute[i++] = path[j++];
+        absolute[i] = 0;
+        path = absolute;
+    }
+    uint32_t index, size;
+    if (ramfs_lookup(cwd, path, &index) != FS_OK) return 0;
+    const uint8_t *image = ramfs_bytes(index, &size);
+    if (!image) { tty_write(tty, "Not an executable file.\n"); return 1; }
+    if (!direct || running) { tty_write(tty, "User mode unavailable.\n"); return 1; }
     uint64_t old_root;
     __asm__ volatile("mov %%cr3, %0" : "=r"(old_root));
     owned_count = mapped_count = 0;
@@ -118,8 +136,8 @@ void user_run_hello(tty_t *tty) {
         uint64_t *old = table(old_root), *fresh = table(root);
         for (unsigned int i = 256; i < 512; ++i) fresh[i] = old[i];
     }
-    if (!root || !load_hello(root, &entry)) {
-        tty_write(tty, "Cannot load hello ELF.\n");
+    if (!root || !load_elf(root, image, size, &entry)) {
+        tty_write(tty, "Cannot load ELF executable.\n");
     } else {
         output = tty;
         running = 1;
@@ -133,6 +151,7 @@ void user_run_hello(tty_t *tty) {
     }
     while (owned_count) pmm_release(owned[--owned_count]);
     mapped_count = 0;
+    return 1;
 }
 
 void user_syscall(struct exception_frame *frame) {

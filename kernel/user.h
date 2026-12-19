@@ -4,7 +4,8 @@
 #include "limine.h"
 #include "tty.h"
 void user_init(const struct limine_hhdm_response *hhdm);
-void user_run_hello(tty_t *tty);
+int user_mount_programs(void);
+int user_run_path(tty_t *tty, uint32_t cwd, const char *path);
 void user_syscall(struct exception_frame *frame);
 void user_fault(struct exception_frame *frame);
 #endif

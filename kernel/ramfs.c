@@ -3,8 +3,15 @@
 static fs_node_t nodes[RAMFS_NODES];
 static fs_node_t staging[RAMFS_NODES];
 static uint32_t directory_users[RAMFS_NODES];
+static fs_node_t program_nodes[2];
+static const uint8_t *program_data;
+static uint32_t program_parent, program_size;
+static int program_mounted;
 
 const fs_node_t *ramfs_node(uint32_t index) {
+    if (program_mounted && index == RAMFS_NODES + 1) return &program_nodes[1];
+    if (program_mounted && index == RAMFS_NODES && program_parent == RAMFS_NODES)
+        return &program_nodes[0];
     return index < RAMFS_NODES && nodes[index].used ? &nodes[index] : 0;
 }
 
@@ -14,16 +21,51 @@ static int same_name(const char *a, const char *b) {
 }
 
 static uint32_t child(uint32_t parent, const char *name) {
+    if (program_mounted && parent == program_parent && same_name(name, "hello"))
+        return RAMFS_NODES + 1;
+    if (program_mounted && program_parent == RAMFS_NODES && parent == RAMFS_ROOT &&
+        same_name(name, "bin")) return RAMFS_NODES;
     for (uint32_t i = 1; i < RAMFS_NODES; ++i)
         if (nodes[i].used && nodes[i].parent == parent && same_name(nodes[i].name, name))
             return i;
-    return RAMFS_NODES;
+    return RAMFS_VISIBLE_NODES;
+}
+
+int ramfs_mount_program(const uint8_t *data, uint32_t size) {
+    if (!data || !size || program_mounted) return 0;
+    uint32_t bin = child(RAMFS_ROOT, "bin");
+    if (bin != RAMFS_VISIBLE_NODES && !ramfs_node(bin)->directory) return 0;
+    if (bin != RAMFS_VISIBLE_NODES && child(bin, "hello") != RAMFS_VISIBLE_NODES) return 0;
+    program_parent = bin == RAMFS_VISIBLE_NODES ? RAMFS_NODES : bin;
+    program_nodes[0].used = program_nodes[0].directory = 1;
+    program_nodes[0].parent = RAMFS_ROOT;
+    program_nodes[0].size = 0;
+    const char bin_name[] = "bin", hello_name[] = "hello";
+    for (unsigned int i = 0; i < sizeof(bin_name); ++i) program_nodes[0].name[i] = bin_name[i];
+    program_nodes[1].used = 1;
+    program_nodes[1].directory = 0;
+    program_nodes[1].parent = program_parent;
+    program_nodes[1].size = size;
+    for (unsigned int i = 0; i < sizeof(hello_name); ++i) program_nodes[1].name[i] = hello_name[i];
+    program_data = data;
+    program_size = size;
+    program_mounted = 1;
+    return 1;
+}
+
+int ramfs_is_program(uint32_t index) { return program_mounted && index == RAMFS_NODES + 1; }
+
+const uint8_t *ramfs_bytes(uint32_t index, uint32_t *size) {
+    if (ramfs_is_program(index)) { *size = program_size; return program_data; }
+    if (index >= RAMFS_NODES || !nodes[index].used || nodes[index].directory) return 0;
+    *size = nodes[index].size;
+    return (const uint8_t *)nodes[index].data;
 }
 
 /* In parent mode return the directory and final name without looking it up. */
 static fs_result_t walk(uint32_t cwd, const char *path, int parent_mode,
                         uint32_t *result, char *final_name) {
-    if (!path || !*path || !ramfs_node(cwd) || !nodes[cwd].directory) return FS_BAD_PATH;
+    if (!path || !*path || !ramfs_node(cwd) || !ramfs_node(cwd)->directory) return FS_BAD_PATH;
     uint32_t current = *path == '/' ? RAMFS_ROOT : cwd;
     while (*path == '/') ++path;
     if (!*path) {
@@ -41,20 +83,20 @@ static fs_result_t walk(uint32_t cwd, const char *path, int parent_mode,
         name[length] = '\0';
         int slash = *path == '/';
         while (*path == '/') ++path;
-        if (!nodes[current].directory) return FS_NOT_DIRECTORY;
+        if (!ramfs_node(current)->directory) return FS_NOT_DIRECTORY;
         if (!*path && parent_mode) {
             if (same_name(name, ".") || same_name(name, "..")) return FS_BAD_PATH;
             for (uint32_t i = 0; i <= length; ++i) final_name[i] = name[i];
             *result = current;
             return FS_OK;
         }
-        if (same_name(name, "..")) current = nodes[current].parent;
+        if (same_name(name, "..")) current = ramfs_node(current)->parent;
         else if (!same_name(name, ".")) {
             current = child(current, name);
-            if (current == RAMFS_NODES) return FS_NOT_FOUND;
+            if (current == RAMFS_VISIBLE_NODES) return FS_NOT_FOUND;
         }
         if (!*path) {
-            if (slash && !nodes[current].directory) return FS_NOT_DIRECTORY;
+            if (slash && !ramfs_node(current)->directory) return FS_NOT_DIRECTORY;
             *result = current;
             return FS_OK;
         }
@@ -70,7 +112,8 @@ fs_result_t ramfs_create(uint32_t cwd, const char *path, int directory) {
     char name[RAMFS_NAME];
     fs_result_t result = walk(cwd, path, 1, &parent, name);
     if (result != FS_OK) return result;
-    if (child(parent, name) != RAMFS_NODES) return FS_EXISTS;
+    if (parent >= RAMFS_NODES) return FS_READ_ONLY;
+    if (child(parent, name) != RAMFS_VISIBLE_NODES) return FS_EXISTS;
     for (uint32_t i = 1; i < RAMFS_NODES; ++i) {
         if (nodes[i].used) continue;
         nodes[i].parent = parent;
@@ -93,6 +136,7 @@ fs_result_t ramfs_write(uint32_t cwd, const char *path, const char *text, int ap
         if (result == FS_OK) result = ramfs_lookup(cwd, path, &index);
     }
     if (result != FS_OK) return result;
+    if (index >= RAMFS_NODES) return FS_READ_ONLY;
     if (nodes[index].directory) return FS_IS_DIRECTORY;
     uint32_t pos = append ? nodes[index].size : 0, end = pos;
     while (text[end - pos]) {
@@ -109,6 +153,7 @@ fs_result_t ramfs_remove(uint32_t cwd, const char *path) {
     uint32_t index;
     fs_result_t result = ramfs_lookup(cwd, path, &index);
     if (result != FS_OK) return result;
+    if (index >= RAMFS_NODES) return FS_READ_ONLY;
     if (nodes[index].directory) return FS_IS_DIRECTORY;
     nodes[index].used = 0;
     return FS_OK;
@@ -124,6 +169,7 @@ fs_result_t ramfs_rmdir(uint32_t cwd, const char *path) {
     uint32_t index;
     fs_result_t result = ramfs_lookup(cwd, path, &index);
     if (result != FS_OK) return result;
+    if (index >= RAMFS_NODES || (program_mounted && index == program_parent)) return FS_READ_ONLY;
     if (!nodes[index].directory) return FS_NOT_DIRECTORY;
     if (index == RAMFS_ROOT || directory_users[index]) return FS_BUSY;
     for (uint32_t i = 1; i < RAMFS_NODES; ++i)
@@ -136,6 +182,7 @@ fs_result_t ramfs_copy(uint32_t cwd, const char *source, const char *destination
     uint32_t index;
     fs_result_t result = ramfs_lookup(cwd, source, &index);
     if (result != FS_OK) return result;
+    if (index >= RAMFS_NODES) return FS_READ_ONLY;
     if (nodes[index].directory) return FS_IS_DIRECTORY;
     result = ramfs_create(cwd, destination, 0);
     if (result != FS_OK) return result;
@@ -148,11 +195,13 @@ fs_result_t ramfs_move(uint32_t cwd, const char *source, const char *destination
     fs_result_t result = ramfs_lookup(cwd, source, &index);
     if (result != FS_OK) return result;
     if (index == RAMFS_ROOT) return FS_BUSY;
+    if (index >= RAMFS_NODES || (program_mounted && index == program_parent)) return FS_READ_ONLY;
     result = walk(cwd, destination, 1, &parent, name);
     if (result != FS_OK) return result;
+    if (parent >= RAMFS_NODES) return FS_READ_ONLY;
     uint32_t existing = child(parent, name);
     if (existing == index) return FS_OK;
-    if (existing != RAMFS_NODES) return FS_EXISTS;
+    if (existing != RAMFS_VISIBLE_NODES) return FS_EXISTS;
     for (uint32_t ancestor = parent;; ancestor = nodes[ancestor].parent) {
         if (ancestor == index) return FS_BAD_PATH;
         if (ancestor == RAMFS_ROOT) break;
@@ -164,6 +213,7 @@ fs_result_t ramfs_move(uint32_t cwd, const char *source, const char *destination
 }
 
 void ramfs_init(void) {
+    program_mounted = 0;
     for (uint32_t i = 0; i < RAMFS_NODES; ++i) {
         nodes[i].used = 0;
         directory_users[i] = 0;
@@ -178,7 +228,8 @@ void ramfs_init(void) {
 const char *ramfs_error(fs_result_t result) {
     static const char *const errors[] = {
         "OK", "Not found", "Not a directory", "Already exists", "Filesystem full",
-        "Invalid path", "Is a directory", "File too large", "Directory not empty", "Directory in use"
+        "Invalid path", "Is a directory", "File too large", "Directory not empty", "Directory in use",
+        "Read-only program filesystem"
     };
     return (unsigned int)result < sizeof(errors) / sizeof(errors[0]) ? errors[result] : "Unknown error";
 }

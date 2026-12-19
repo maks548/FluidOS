@@ -40,10 +40,6 @@ static void command_sync(tty_t *tty, const char *args) {
     (void)args;
     tty_write(tty, diskfs_save() ? "Data disk synchronized.\n" : "Data disk unavailable or write failed.\n");
 }
-static void command_hello(tty_t *tty, const char *args) {
-    (void)args;
-    user_run_hello(tty);
-}
 
 static const command_entry_t commands[] = {
     {"help", "List commands", command_help},
@@ -57,8 +53,7 @@ static const command_entry_t commands[] = {
     {"pages", "Show physical page allocator counts", command_pages},
     {"uptime", "Show elapsed kernel time", command_uptime},
     {"heap", "Show kernel heap usage", command_heap},
-    {"sync", "Save filesystem to data disk", command_sync},
-    {"hello", "Run the first user ELF program", command_hello}
+    {"sync", "Save filesystem to data disk", command_sync}
 };
 
 static void command_help(tty_t *tty, const char *args) {
@@ -71,6 +66,7 @@ static void command_help(tty_t *tty, const char *args) {
     }
     fs_commands_help(tty);
     tty_write(tty, "edit - Edit a text file\n");
+    tty_write(tty, "hello - Run /bin/hello\n");
 }
 
 static char lower(char c) {
@@ -102,10 +98,15 @@ void shell_execute(tty_t *tty, uint32_t *cwd, editor_t *editor, const char *inpu
             return;
         }
     }
-    char name[TTY_LINE_CAPACITY + 1];
+    char name[TTY_LINE_CAPACITY + 1], path[TTY_LINE_CAPACITY + 1];
     uint32_t length = 0;
-    while (input < end) name[length++] = lower(*input++);
+    while (input < end) {
+        path[length] = *input;
+        name[length++] = lower(*input++);
+    }
     name[length] = '\0';
+    path[length] = '\0';
     if (fs_command_run(tty, cwd, name, args)) return;
+    if (user_run_path(tty, *cwd, path)) return;
     tty_write(tty, "Unknown command. Type help for commands.\n");
 }

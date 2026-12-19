@@ -30,8 +30,8 @@ FluidOS is an independently developed operating system and a learning project. I
 - The kernel heap uses the Limine direct map and physical pages for small allocations.
 - The QEMU data disk stores filesystem snapshots across restarts.
 - The terminal editor supports multiline text and saving with Ctrl+S.
-- The kernel can run the embedded `hello` ELF in Ring 3 with write and exit system calls.
-- Next, load executables from the filesystem, add process management and build an installer.
+- The kernel runs the read-only `/bin/hello` ELF from the boot filesystem in Ring 3.
+- Next, support writable binary files and installation of programs, then add process management and build an installer.
 - Next, add virtual memory management and guard pages.
 - Build virtual memory management and a kernel heap on top of physical pages.
 - Add storage and persistent filesystems, user mode processes and system calls before building an installer.

@@ -105,6 +105,8 @@ __attribute__((noreturn)) void kernel_main(void) {
     serial_write(heap_check() ? "Kernel heap check passed\n" : "Kernel heap check failed\n");
     ramfs_init();
     diskfs_init();
+    serial_write(user_mount_programs() ? "Program filesystem mounted\n" :
+                 "Program filesystem unavailable: /bin conflict\n");
     serial_write(diskfs_available() ? "Persistent data disk ready\n" : "Persistent data disk unavailable\n");
     if (diskfs_loaded()) serial_write("Persistent filesystem loaded\n");
     uint64_t first_page = pmm_allocate();

@@ -18,7 +18,7 @@ int editor_open(editor_t *editor, uint32_t cwd, const char *path) {
     if (!length || path[length]) return 0;
     fs_result_t result = ramfs_lookup(cwd, path, &index);
     if (result != FS_OK && result != FS_NOT_FOUND) return 0;
-    if (result == FS_OK && ramfs_node(index)->directory) return 0;
+    if (result == FS_OK && (ramfs_node(index)->directory || ramfs_is_program(index))) return 0;
     for (uint32_t i = 0; i <= length; ++i) editor->path[i] = path[i];
     editor->cwd = cwd;
     editor->length = result == FS_OK ? ramfs_node(index)->size : 0;

@@ -6,11 +6,12 @@
 #define RAMFS_NAME 32
 #define RAMFS_FILE_SIZE 1024
 #define RAMFS_ROOT 0
+#define RAMFS_VISIBLE_NODES (RAMFS_NODES + 2)
 #define RAMFS_IMAGE_SIZE (RAMFS_NODES * (10 + RAMFS_NAME + RAMFS_FILE_SIZE))
 
 typedef enum {
     FS_OK, FS_NOT_FOUND, FS_NOT_DIRECTORY, FS_EXISTS, FS_FULL,
-    FS_BAD_PATH, FS_IS_DIRECTORY, FS_TOO_LARGE, FS_NOT_EMPTY, FS_BUSY
+    FS_BAD_PATH, FS_IS_DIRECTORY, FS_TOO_LARGE, FS_NOT_EMPTY, FS_BUSY, FS_READ_ONLY
 } fs_result_t;
 
 typedef struct {
@@ -33,4 +34,7 @@ const fs_node_t *ramfs_node(uint32_t index);
 const char *ramfs_error(fs_result_t result);
 void ramfs_export(uint8_t *image);
 int ramfs_import(const uint8_t *image);
+int ramfs_mount_program(const uint8_t *data, uint32_t size);
+const uint8_t *ramfs_bytes(uint32_t index, uint32_t *size);
+int ramfs_is_program(uint32_t index);
 #endif

@@ -72,7 +72,7 @@ static void cmd_ls(tty_t *tty, uint32_t *cwd, const char *args) {
     fs_result_t result = ramfs_lookup(*cwd, *path ? path : ".", &index);
     if (result == FS_OK && !ramfs_node(index)->directory) result = FS_NOT_DIRECTORY;
     if (result != FS_OK) { report(tty, result); return; }
-    for (uint32_t i = 1; i < RAMFS_NODES; ++i) {
+    for (uint32_t i = 1; i < RAMFS_VISIBLE_NODES; ++i) {
         const fs_node_t *node = ramfs_node(i);
         if (!node || node->parent != index) continue;
         tty_write(tty, node->name);
@@ -98,6 +98,7 @@ static void cmd_cat(tty_t *tty, uint32_t *cwd, const char *args) {
     fs_result_t result = ramfs_lookup(*cwd, path, &index);
     if (result == FS_OK && ramfs_node(index)->directory) result = FS_IS_DIRECTORY;
     if (result != FS_OK) { report(tty, result); return; }
+    if (ramfs_is_program(index)) { tty_write(tty, "Binary executable.\n"); return; }
     tty_write(tty, ramfs_node(index)->data);
     tty_write(tty, "\n");
 }
@@ -140,7 +141,8 @@ static void cmd_stat(tty_t *tty, uint32_t *cwd, const char *args) {
     fs_result_t result = ramfs_lookup(*cwd, path, &index);
     if (result != FS_OK) { report(tty, result); return; }
     const fs_node_t *node = ramfs_node(index);
-    tty_write(tty, node->directory ? "Type: directory\n" : "Type: file\n");
+    tty_write(tty, node->directory ? "Type: directory\n" :
+              ramfs_is_program(index) ? "Type: executable\n" : "Type: file\n");
     tty_write(tty, "Size: ");
     uint32_t value = node->size, pos = 10;
     digits[pos] = '\0';
