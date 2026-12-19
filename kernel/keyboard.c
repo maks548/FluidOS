@@ -44,7 +44,7 @@ static const char shifted[128] = {
 };
 
 int keyboard_poll_event(key_event_t *event) {
-    static int left_shift, right_shift, left_alt, right_alt, extended;
+    static int left_shift, right_shift, left_alt, right_alt, left_ctrl, right_ctrl, extended;
     if (queue_tail == queue_head) return 0;
     uint8_t scan = scan_queue[queue_tail];
     queue_tail = (uint8_t)(queue_tail + 1);
@@ -61,8 +61,14 @@ int keyboard_poll_event(key_event_t *event) {
         else left_alt = !released;
         return 0;
     }
+    if (key == 0x1d) {
+        if (was_extended) right_ctrl = !released;
+        else left_ctrl = !released;
+        return 0;
+    }
     if (released) return 0;
     event->alt = left_alt || right_alt;
+    event->ctrl = left_ctrl || right_ctrl;
     event->character = 0;
     if (was_extended) {
         switch (key) {

@@ -52,6 +52,17 @@ static volatile uint64_t limine_requests_end[] = {
 
 static tty_t terminals[2];
 static uint32_t working_directories[2];
+static editor_t editors[2];
+static tty_t editor_screen;
+
+static void render_terminal(struct limine_framebuffer *fb, unsigned int active, int refresh) {
+    if (editors[active].active) {
+        editor_draw(&editors[active], &editor_screen);
+        console_display_render(fb, &editor_screen, active + 1, refresh);
+    } else {
+        console_display_render(fb, &terminals[active], active + 1, refresh);
+    }
+}
 
 static inline void outb(uint16_t port, uint8_t value) {
     __asm__ volatile("outb %0, %1" : : "a"(value), "Nd"(port));
@@ -116,7 +127,7 @@ __attribute__((noreturn)) void kernel_main(void) {
         tty_write(&terminals[i], "FluidOS console\nType help for commands.\n");
         shell_prompt(&terminals[i]);
     }
-    console_display_render(fb, &terminals[active], active + 1, 1);
+    render_terminal(fb, active, 1);
     timer_start();
     for (;;) {
         key_event_t event;
@@ -126,10 +137,16 @@ __attribute__((noreturn)) void kernel_main(void) {
         }
         if (event.alt && (event.kind == KEY_F1 || event.kind == KEY_F2)) {
             active = event.kind == KEY_F1 ? 0 : 1;
-            console_display_render(fb, &terminals[active], active + 1, 1);
+            render_terminal(fb, active, 1);
             continue;
         }
         if (event.alt) continue;
+        if (editors[active].active) {
+            editor_key(&editors[active], event);
+            render_terminal(fb, active, !editors[active].active);
+            continue;
+        }
+        if (event.ctrl) continue;
         tty_t *tty = &terminals[active];
         if (tty_handle_key(tty, event)) {
             char command[TTY_LINE_CAPACITY + 1];
@@ -137,10 +154,10 @@ __attribute__((noreturn)) void kernel_main(void) {
                 serial_write("Command: ");
                 serial_write(command);
                 serial_write("\n");
-                shell_execute(tty, &working_directories[active], command);
+                shell_execute(tty, &working_directories[active], &editors[active], command);
                 shell_prompt(tty);
             }
         }
-        console_display_render(fb, tty, active + 1, 0);
+        render_terminal(fb, active, editors[active].active);
     }
 }

@@ -64,6 +64,7 @@ static void command_help(tty_t *tty, const char *args) {
         tty_write(tty, "\n");
     }
     fs_commands_help(tty);
+    tty_write(tty, "edit - Edit a text file\n");
 }
 
 static char lower(char c) {
@@ -74,13 +75,18 @@ void shell_prompt(tty_t *tty) {
     tty_begin_line(tty, "fluid> ");
 }
 
-void shell_execute(tty_t *tty, uint32_t *cwd, const char *input) {
+void shell_execute(tty_t *tty, uint32_t *cwd, editor_t *editor, const char *input) {
     while (*input == ' ') ++input;
     if (!*input) return;
     const char *end = input;
     while (*end && *end != ' ') ++end;
     const char *args = end;
     while (*args == ' ') ++args;
+    if (end - input == 4 && lower(input[0]) == 'e' && lower(input[1]) == 'd' &&
+        lower(input[2]) == 'i' && lower(input[3]) == 't') {
+        if (!editor_open(editor, *cwd, args)) tty_write(tty, "Usage: edit file-path\n");
+        return;
+    }
     for (unsigned int i = 0; i < sizeof(commands) / sizeof(commands[0]); ++i) {
         const char *name = commands[i].name;
         const char *word = input;

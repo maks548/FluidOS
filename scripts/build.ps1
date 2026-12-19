@@ -82,7 +82,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $consoleObjects = @()
-foreach ($module in @('tty', 'console_display', 'memory', 'pmm', 'interrupts', 'ramfs', 'fs_commands', 'timer', 'gdt', 'heap', 'ata', 'diskfs', 'memory_ops')) {
+foreach ($module in @('tty', 'console_display', 'memory', 'pmm', 'interrupts', 'ramfs', 'fs_commands', 'timer', 'gdt', 'heap', 'ata', 'diskfs', 'memory_ops', 'editor')) {
     $moduleObject = Join-Path $buildRoot "$module.o"
     $moduleArgs = @(
         '--target=x86_64-unknown-none-elf',

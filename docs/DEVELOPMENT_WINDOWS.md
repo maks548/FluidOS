@@ -55,6 +55,7 @@ The Limine menu should select FluidOS after three seconds. Click the QEMU window
 
 The launcher creates `build/fluidos-data.img` once and reuses it on later runs.
 File commands save to this virtual disk automatically. See [persistent storage](BOOT-MILESTONE-012.md).
+Use `edit /tmp/note` to open the [terminal editor](BOOT-MILESTONE-013.md).
 
 The build script downloads the pinned Limine binary archive only if it is missing, checks its SHA-256, compiles the freestanding kernel with Clang, links it with LLD, and prepares `build/esp`. Downloaded tools and generated files stay local and are ignored by Git.
 

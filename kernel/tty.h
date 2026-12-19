@@ -18,7 +18,7 @@ typedef enum {
 typedef struct {
     key_kind_t kind;
     char character;
-    int alt;
+    int alt, ctrl;
 } key_event_t;
 
 typedef struct {
