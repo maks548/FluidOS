@@ -8,6 +8,12 @@
 #include "installer.h"
 
 typedef void (*command_handler_t)(tty_t *, const char *);
+int gui_requested;
+static void command_gui(tty_t *tty, const char *args) {
+    (void)tty;
+    (void)args;
+    gui_requested = 1;
+}
 typedef struct {
     const char *name;
     const char *description;
@@ -43,6 +49,7 @@ static void command_sync(tty_t *tty, const char *args) {
 }
 
 static const command_entry_t commands[] = {
+    {"gui", "Open the graphical test", command_gui},
     {"help", "List commands", command_help},
     {"clear", "Clear screen and scrollback", command_clear},
     {"echo", "Print text", command_echo},

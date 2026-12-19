@@ -172,6 +172,40 @@ int console_display_supported(const struct limine_framebuffer *fb) {
         fb->blue_mask_shift + fb->blue_mask_size <= 32;
 }
 
+static uint32_t gui_colour(struct limine_framebuffer *fb, uint8_t r, uint8_t g, uint8_t b) {
+    return colour(r, g, b, fb->red_mask_size, fb->red_mask_shift,
+                  fb->green_mask_size, fb->green_mask_shift, fb->blue_mask_size, fb->blue_mask_shift);
+}
+
+static void gui_text(struct limine_framebuffer *fb, const char *text, uint64_t x,
+                     uint64_t y, uint32_t scale, uint32_t pixel) {
+    while (*text && x + 5 * scale <= fb->width && y + 7 * scale <= fb->height) {
+        draw_glyph(fb, *text++, x, y, scale, pixel);
+        x += 6 * scale;
+    }
+}
+
+/* Small framebuffer smoke test. All coordinates fit the minimum supported display. */
+void console_display_gui(struct limine_framebuffer *fb, int selected) {
+    uint32_t background = gui_colour(fb, 15, 23, 42);
+    uint32_t panel = gui_colour(fb, 30, 41, 59);
+    uint32_t accent = gui_colour(fb, 20, 184, 166);
+    uint32_t white = gui_colour(fb, 241, 245, 249);
+    uint64_t x = (fb->width - 520) / 2, y = (fb->height - 220) / 2;
+    fill_screen(fb, background);
+    fill_rect(fb, 0, 0, fb->width, 32, panel);
+    gui_text(fb, "FluidOS", 12, 9, 2, white);
+    fill_rect(fb, x + 4, y + 4, 520, 220, gui_colour(fb, 8, 15, 28));
+    fill_rect(fb, x, y, 520, 220, panel);
+    fill_rect(fb, x, y, 520, 5, accent);
+    gui_text(fb, "FluidOS GUI", x + 22, y + 22, 3, white);
+    gui_text(fb, "Framebuffer test", x + 22, y + 58, 2, white);
+    gui_text(fb, selected ? "Button works!" : "Press Enter to test the button", x + 22, y + 86, 2, white);
+    fill_rect(fb, x + 22, y + 120, 156, 36, accent);
+    gui_text(fb, "Test button", x + 33, y + 129, 2, background);
+    gui_text(fb, "Q - terminal", x + 22, y + 181, 2, white);
+}
+
 void console_display_render(struct limine_framebuffer *fb, const tty_t *tty,
                             unsigned int number, int refresh) {
     static char previous[TTY_ROWS][TTY_COLUMNS];

@@ -139,12 +139,24 @@ __attribute__((noreturn)) void kernel_main(void) {
         tty_write(&terminals[i], "FluidOS console\nType help for commands.\n");
         shell_prompt(&terminals[i]);
     }
-    render_terminal(fb, active, 1);
+    int gui_active = 1, gui_selected = 0;
+    console_display_gui(fb, gui_selected);
+    serial_write("GUI test opened\n");
     timer_start();
     for (;;) {
         key_event_t event;
         if (!keyboard_poll_event(&event)) {
             __asm__ volatile("hlt");
+            continue;
+        }
+        if (gui_active) {
+            if (event.kind == KEY_CHARACTER && (event.character == 'q' || event.character == 'Q')) {
+                gui_active = 0;
+                render_terminal(fb, active, 1);
+            } else if (event.kind == KEY_ENTER) {
+                gui_selected = !gui_selected;
+                console_display_gui(fb, gui_selected);
+            }
             continue;
         }
         if (event.alt && (event.kind == KEY_F1 || event.kind == KEY_F2)) {
@@ -168,6 +180,13 @@ __attribute__((noreturn)) void kernel_main(void) {
                 serial_write("\n");
                 shell_execute(tty, &working_directories[active], &editors[active], command);
                 shell_prompt(tty);
+                if (gui_requested) {
+                    gui_requested = 0;
+                    gui_active = 1;
+                    gui_selected = 0;
+                    console_display_gui(fb, gui_selected);
+                    continue;
+                }
             }
         }
         render_terminal(fb, active, editors[active].active);
