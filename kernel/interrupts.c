@@ -78,6 +78,7 @@ void interrupts_init(void) {
         idt[i].offset_low = (uint16_t)address;
         idt[i].selector = selector;
         idt[i].attributes = 0x8e;
+        if (i == 8) idt[i].ist = 1;
         idt[i].offset_middle = (uint16_t)(address >> 16);
         idt[i].offset_high = (uint32_t)(address >> 32);
     }

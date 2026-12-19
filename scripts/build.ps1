@@ -82,7 +82,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $consoleObjects = @()
-foreach ($module in @('tty', 'console_display', 'memory', 'pmm', 'interrupts', 'ramfs', 'fs_commands', 'timer')) {
+foreach ($module in @('tty', 'console_display', 'memory', 'pmm', 'interrupts', 'ramfs', 'fs_commands', 'timer', 'gdt')) {
     $moduleObject = Join-Path $buildRoot "$module.o"
     $moduleArgs = @(
         '--target=x86_64-unknown-none-elf',
@@ -101,8 +101,11 @@ foreach ($module in @('tty', 'console_display', 'memory', 'pmm', 'interrupts', '
 $exceptionObject = Join-Path $buildRoot 'exceptions.o'
 & $clang '--target=x86_64-unknown-none-elf' '-c' (Join-Path $repoRoot 'kernel\exceptions.S') '-o' $exceptionObject
 if ($LASTEXITCODE -ne 0) { throw "Exception stubs failed to assemble with exit code $LASTEXITCODE." }
+$gdtObject = Join-Path $buildRoot 'gdt_load.o'
+& $clang '--target=x86_64-unknown-none-elf' '-c' (Join-Path $repoRoot 'kernel\gdt_load.S') '-o' $gdtObject
+if ($LASTEXITCODE -ne 0) { throw "GDT loader failed to assemble with exit code $LASTEXITCODE." }
 
-$linkArgs = @('-nostdlib', '-static', '-T', (Join-Path $repoRoot 'kernel\linker.ld'), '-o', $kernelFile, $objectFile, $keyboardObjectFile, $shellObjectFile, $exceptionObject) + $consoleObjects
+$linkArgs = @('-nostdlib', '-static', '-T', (Join-Path $repoRoot 'kernel\linker.ld'), '-o', $kernelFile, $objectFile, $keyboardObjectFile, $shellObjectFile, $exceptionObject, $gdtObject) + $consoleObjects
 & $lld @linkArgs
 if ($LASTEXITCODE -ne 0) {
     throw "LLD failed with exit code $LASTEXITCODE."

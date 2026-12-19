@@ -9,6 +9,7 @@
 #include "interrupts.h"
 #include "ramfs.h"
 #include "timer.h"
+#include "gdt.h"
 
 /* Limine scans these marker sections to recognise the kernel protocol. */
 __attribute__((used, section(".limine_requests_start"), aligned(8)))
@@ -73,6 +74,8 @@ __attribute__((noreturn)) void kernel_main(void) {
     __asm__ volatile("cli");
     serial_init();
     serial_write("FluidOS kernel reached\n");
+    gdt_init();
+    serial_write(gdt_check() ? "GDT and TSS check passed\n" : "GDT and TSS check failed\n");
     interrupts_init();
     serial_write(interrupts_breakpoint_check() ? "Exception handler check passed\n" :
                  "Exception handler check failed\n");
