@@ -82,7 +82,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $consoleObjects = @()
-foreach ($module in @('tty', 'console_display', 'memory', 'pmm', 'interrupts', 'ramfs', 'fs_commands', 'timer', 'gdt', 'heap', 'ata', 'diskfs', 'memory_ops', 'editor')) {
+foreach ($module in @('tty', 'console_display', 'memory', 'pmm', 'interrupts', 'ramfs', 'fs_commands', 'timer', 'gdt', 'heap', 'ata', 'diskfs', 'memory_ops', 'editor', 'user')) {
     $moduleObject = Join-Path $buildRoot "$module.o"
     $moduleArgs = @(
         '--target=x86_64-unknown-none-elf',
@@ -105,7 +105,21 @@ $gdtObject = Join-Path $buildRoot 'gdt_load.o'
 & $clang '--target=x86_64-unknown-none-elf' '-c' (Join-Path $repoRoot 'kernel\gdt_load.S') '-o' $gdtObject
 if ($LASTEXITCODE -ne 0) { throw "GDT loader failed to assemble with exit code $LASTEXITCODE." }
 
-$linkArgs = @('-nostdlib', '-static', '-T', (Join-Path $repoRoot 'kernel\linker.ld'), '-o', $kernelFile, $objectFile, $keyboardObjectFile, $shellObjectFile, $exceptionObject, $gdtObject) + $consoleObjects
+$helloObject = Join-Path $buildRoot 'hello.o'
+$helloElf = Join-Path $buildRoot 'hello.elf'
+& $clang '--target=x86_64-unknown-none-elf' '-std=c11' '-O2' '-ffreestanding' '-fno-stack-protector' '-fno-pic' '-mno-red-zone' '-mno-sse' '-mno-sse2' '-mno-mmx' '-c' (Join-Path $repoRoot 'user\hello.c') '-o' $helloObject
+if ($LASTEXITCODE -ne 0) { throw 'User program compilation failed.' }
+& $lld '-static' '-nostdlib' '-T' (Join-Path $repoRoot 'user\linker.ld') '-o' $helloElf $helloObject
+if ($LASTEXITCODE -ne 0) { throw 'User program linking failed.' }
+$userObjects = @()
+foreach ($assembly in @('user_entry', 'hello_blob')) {
+    $assemblyObject = Join-Path $buildRoot "$assembly.o"
+    & $clang '--target=x86_64-unknown-none-elf' '-c' '-I' $repoRoot (Join-Path $repoRoot "kernel\$assembly.S") '-o' $assemblyObject
+    if ($LASTEXITCODE -ne 0) { throw "Failed to assemble $assembly." }
+    $userObjects += $assemblyObject
+}
+
+$linkArgs = @('-nostdlib', '-static', '-T', (Join-Path $repoRoot 'kernel\linker.ld'), '-o', $kernelFile, $objectFile, $keyboardObjectFile, $shellObjectFile, $exceptionObject, $gdtObject) + $consoleObjects + $userObjects
 & $lld @linkArgs
 if ($LASTEXITCODE -ne 0) {
     throw "LLD failed with exit code $LASTEXITCODE."

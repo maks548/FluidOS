@@ -163,6 +163,12 @@ keyboard_irq_entry:
     pushq $33
     jmp exception_common
 
+.global syscall_entry
+syscall_entry:
+    pushq $0
+    pushq $128
+    jmp exception_common
+
  exception_common:
     cld
     pushq %rax

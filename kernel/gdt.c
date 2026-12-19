@@ -11,7 +11,7 @@ struct table_pointer {
     uint64_t base;
 } __attribute__((packed));
 
-static uint64_t gdt[5] __attribute__((aligned(16)));
+static uint64_t gdt[7] __attribute__((aligned(16)));
 static struct task_state tss;
 static uint8_t kernel_stack[16384] __attribute__((aligned(16)));
 static uint8_t double_fault_stack[16384] __attribute__((aligned(16)));
@@ -30,6 +30,8 @@ void gdt_init(void) {
              (0x89ULL << 40) | (((limit >> 16) & 0xf) << 48) |
              (((base >> 24) & 0xff) << 56);
     gdt[4] = base >> 32;
+    gdt[5] = 0x00cff2000000ffffULL; /* User data, selector 0x2b. */
+    gdt[6] = 0x00affa000000ffffULL; /* User code, selector 0x33. */
     struct table_pointer pointer = {sizeof(gdt) - 1, (uint64_t)gdt};
     gdt_load(&pointer);
 }

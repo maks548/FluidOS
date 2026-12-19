@@ -4,6 +4,7 @@
 #include "timer.h"
 #include "heap.h"
 #include "diskfs.h"
+#include "user.h"
 
 typedef void (*command_handler_t)(tty_t *, const char *);
 typedef struct {
@@ -39,6 +40,10 @@ static void command_sync(tty_t *tty, const char *args) {
     (void)args;
     tty_write(tty, diskfs_save() ? "Data disk synchronized.\n" : "Data disk unavailable or write failed.\n");
 }
+static void command_hello(tty_t *tty, const char *args) {
+    (void)args;
+    user_run_hello(tty);
+}
 
 static const command_entry_t commands[] = {
     {"help", "List commands", command_help},
@@ -52,7 +57,8 @@ static const command_entry_t commands[] = {
     {"pages", "Show physical page allocator counts", command_pages},
     {"uptime", "Show elapsed kernel time", command_uptime},
     {"heap", "Show kernel heap usage", command_heap},
-    {"sync", "Save filesystem to data disk", command_sync}
+    {"sync", "Save filesystem to data disk", command_sync},
+    {"hello", "Run the first user ELF program", command_hello}
 };
 
 static void command_help(tty_t *tty, const char *args) {

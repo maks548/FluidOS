@@ -12,6 +12,7 @@
 #include "gdt.h"
 #include "heap.h"
 #include "diskfs.h"
+#include "user.h"
 
 /* Limine scans these marker sections to recognise the kernel protocol. */
 __attribute__((used, section(".limine_requests_start"), aligned(8)))
@@ -100,6 +101,7 @@ __attribute__((noreturn)) void kernel_main(void) {
                  "Exception handler check failed\n");
     memory_init(memmap_request.response);
     heap_init(hhdm_request.response);
+    user_init(hhdm_request.response);
     serial_write(heap_check() ? "Kernel heap check passed\n" : "Kernel heap check failed\n");
     ramfs_init();
     diskfs_init();

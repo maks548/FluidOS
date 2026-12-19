@@ -2,6 +2,7 @@
 #include "interrupts.h"
 #include "timer.h"
 #include "keyboard.h"
+#include "user.h"
 
 struct idt_gate {
     uint16_t offset_low, selector;
@@ -15,14 +16,10 @@ struct idt_pointer {
     uint64_t base;
 } __attribute__((packed));
 
-struct exception_frame {
-    uint64_t registers[15];
-    uint64_t vector, error, rip, cs, flags;
-};
-
 extern const uint64_t exception_vectors[32];
 extern void timer_irq_entry(void);
 extern void keyboard_irq_entry(void);
+extern void syscall_entry(void);
 static struct idt_gate idt[256] __attribute__((aligned(16)));
 static volatile unsigned int breakpoint_count;
 
@@ -35,7 +32,11 @@ static void log_hex(uint64_t value) {
     kernel_log(buffer);
 }
 
-void exception_dispatch(const struct exception_frame *frame) {
+void exception_dispatch(struct exception_frame *frame) {
+    if (frame->vector == 128 && (frame->cs & 3) == 3) {
+        user_syscall(frame);
+        return;
+    }
     if (frame->vector == 32) {
         timer_interrupt();
         return;
@@ -44,6 +45,7 @@ void exception_dispatch(const struct exception_frame *frame) {
         keyboard_interrupt();
         return;
     }
+    if ((frame->cs & 3) == 3 && frame->vector < 32) user_fault(frame);
     if (frame->vector == 3) {
         ++breakpoint_count;
         return;
@@ -82,6 +84,12 @@ void interrupts_init(void) {
         idt[i].offset_middle = (uint16_t)(address >> 16);
         idt[i].offset_high = (uint32_t)(address >> 32);
     }
+    uint64_t syscall = (uint64_t)syscall_entry;
+    idt[128].offset_low = (uint16_t)syscall;
+    idt[128].selector = selector;
+    idt[128].attributes = 0xee;
+    idt[128].offset_middle = (uint16_t)(syscall >> 16);
+    idt[128].offset_high = (uint32_t)(syscall >> 32);
     struct idt_pointer pointer = {sizeof(idt) - 1, (uint64_t)idt};
     __asm__ volatile("lidt %0" : : "m"(pointer) : "memory");
 }
