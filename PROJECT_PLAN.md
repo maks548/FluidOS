@@ -22,6 +22,16 @@ FluidOS is an independently developed operating system and a learning project. I
 5. Once the kernel can boot reliably, study and implement a custom bootloader as a separate milestone.
 6. Add a text console and a small set of built-in shell commands before beginning graphical output and GUI work.
 
+## Current development order
+
+- The kernel has virtual TTY consoles, a command table, a boot memory map and a physical page allocator.
+- Next, add CPU exception handlers and an interrupt descriptor table, then a timer and interrupt driven keyboard input.
+- Build virtual memory management and a kernel heap on top of physical pages.
+- Add storage and a filesystem, user mode processes and system calls before building an installer.
+- Continue toward a graphical desktop after the core interfaces are stable.
+
+See [Milestone 006](docs/BOOT-MILESTONE-006.md) for current limits and commands.
+
 ## Working agreement
 
 - Keep shared project documentation and source code in English.

@@ -43,4 +43,18 @@ struct limine_framebuffer_request {
     struct limine_framebuffer_response *response;
 };
 
+#define LIMINE_MEMMAP_USABLE 0
+struct limine_memmap_entry {
+    uint64_t base, length, type;
+};
+struct limine_memmap_response {
+    uint64_t revision, entry_count;
+    struct limine_memmap_entry **entries;
+};
+struct limine_memmap_request {
+    uint64_t id[4];
+    uint64_t revision;
+    struct limine_memmap_response *response;
+};
+
 #endif

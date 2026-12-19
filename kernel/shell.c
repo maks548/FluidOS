@@ -1,52 +1,59 @@
 #include "shell.h"
+#include "memory.h"
 
-static char lowercase_ascii(char value) {
-    if (value >= 'A' && value <= 'Z') {
-        return (char)(value - 'A' + 'a');
+typedef void (*command_handler_t)(tty_t *, const char *);
+typedef struct {
+    const char *name;
+    const char *description;
+    command_handler_t run;
+} command_entry_t;
+
+static void command_help(tty_t *, const char *);
+static void command_clear(tty_t *tty, const char *args) { (void)args; tty_clear(tty); }
+static void command_echo(tty_t *tty, const char *args) { tty_write(tty, args); tty_write(tty, "\n"); }
+static void command_about(tty_t *tty, const char *args) {
+    (void)args;
+    tty_write(tty, "FluidOS x86-64 kernel\n");
+}
+static void command_uname(tty_t *tty, const char *args) {
+    (void)args;
+    tty_write(tty, "FluidOS x86-64\n");
+}
+static void command_history(tty_t *tty, const char *args) {
+    (void)args;
+    for (unsigned int i = 0; i < tty->history_count; ++i) {
+        tty_write(tty, tty->history[i]);
+        tty_write(tty, "\n");
     }
-    return value;
+}
+static void command_mem(tty_t *tty, const char *args) { (void)args; memory_print_summary(tty); }
+static void command_memmap(tty_t *tty, const char *args) { (void)args; memory_print_map(tty); }
+static void command_pages(tty_t *tty, const char *args) { (void)args; memory_print_pages(tty); }
+
+static const command_entry_t commands[] = {
+    {"help", "List commands", command_help},
+    {"clear", "Clear screen and scrollback", command_clear},
+    {"echo", "Print text", command_echo},
+    {"about", "Describe the kernel", command_about},
+    {"uname", "Print system and architecture", command_uname},
+    {"history", "List recent commands", command_history},
+    {"mem", "Show boot memory summary", command_mem},
+    {"memmap", "Show physical memory regions", command_memmap},
+    {"pages", "Show physical page allocator counts", command_pages}
+};
+
+static void command_help(tty_t *tty, const char *args) {
+    (void)args;
+    for (unsigned int i = 0; i < sizeof(commands) / sizeof(commands[0]); ++i) {
+        tty_write(tty, commands[i].name);
+        tty_write(tty, " - ");
+        tty_write(tty, commands[i].description);
+        tty_write(tty, "\n");
+    }
 }
 
-static int equals_command(const char *input, const char *command) {
-    while (*input != '\0' && *command != '\0') {
-        if (lowercase_ascii(*input) != *command) {
-            return 0;
-        }
-        ++input;
-        ++command;
-    }
-    return *input == '\0' && *command == '\0';
-}
-
-shell_command_t shell_parse(const char *input, const char **argument) {
-    *argument = input;
-    if (*input == '\0') {
-        return SHELL_COMMAND_EMPTY;
-    }
-    if (equals_command(input, "help")) {
-        return SHELL_COMMAND_HELP;
-    }
-    if (equals_command(input, "clear")) {
-        return SHELL_COMMAND_CLEAR;
-    }
-    if (equals_command(input, "about")) {
-        return SHELL_COMMAND_ABOUT;
-    }
-
-    const char *cursor = input;
-    const char expected[] = "echo";
-    for (unsigned int index = 0; index < 4; ++index) {
-        if (*cursor == '\0' || lowercase_ascii(*cursor) != expected[index]) {
-            return SHELL_COMMAND_UNKNOWN;
-        }
-        ++cursor;
-    }
-    if (*cursor == '\0' || *cursor == ' ') {
-        *argument = *cursor == ' ' ? cursor + 1 : cursor;
-        return SHELL_COMMAND_ECHO;
-    }
-
-    return SHELL_COMMAND_UNKNOWN;
+static char lower(char c) {
+    return c >= 'A' && c <= 'Z' ? (char)(c + 'a' - 'A') : c;
 }
 
 void shell_prompt(tty_t *tty) {
@@ -54,22 +61,20 @@ void shell_prompt(tty_t *tty) {
 }
 
 void shell_execute(tty_t *tty, const char *input) {
-    const char *argument;
-    switch (shell_parse(input, &argument)) {
-        case SHELL_COMMAND_EMPTY: break;
-        case SHELL_COMMAND_HELP:
-            tty_write(tty, "Commands: help, clear, echo, about\nExample: echo hello\n");
-            break;
-        case SHELL_COMMAND_CLEAR: tty_clear(tty); break;
-        case SHELL_COMMAND_ECHO:
-            tty_write(tty, argument);
-            tty_write(tty, "\n");
-            break;
-        case SHELL_COMMAND_ABOUT:
-            tty_write(tty, "FluidOS x86-64 kernel\nCommands are built into the kernel\n");
-            break;
-        case SHELL_COMMAND_UNKNOWN:
-            tty_write(tty, "Unknown command. Type help for commands.\n");
-            break;
+    while (*input == ' ') ++input;
+    if (!*input) return;
+    const char *end = input;
+    while (*end && *end != ' ') ++end;
+    const char *args = end;
+    while (*args == ' ') ++args;
+    for (unsigned int i = 0; i < sizeof(commands) / sizeof(commands[0]); ++i) {
+        const char *name = commands[i].name;
+        const char *word = input;
+        while (word < end && *name && lower(*word) == *name) { ++word; ++name; }
+        if (word == end && !*name) {
+            commands[i].run(tty, args);
+            return;
+        }
     }
+    tty_write(tty, "Unknown command. Type help for commands.\n");
 }

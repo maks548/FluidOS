@@ -4,6 +4,8 @@
 #include "tty.h"
 #include "shell.h"
 #include "console_display.h"
+#include "memory.h"
+#include "pmm.h"
 
 /* Limine scans these marker sections to recognise the kernel protocol. */
 __attribute__((used, section(".limine_requests_start"), aligned(8)))
@@ -21,6 +23,13 @@ __attribute__((used, section(".limine_requests"), aligned(8)))
 static volatile struct limine_framebuffer_request framebuffer_request = {
     .id = { 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b,
             0x9d5827dcd881dd75, 0xa3148604f6fab11b },
+    .revision = 0, .response = 0
+};
+
+__attribute__((used, section(".limine_requests"), aligned(8)))
+static volatile struct limine_memmap_request memmap_request = {
+    .id = { 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b,
+            0x67cf3d9d378a806f, 0xe304acdfc50c3c62 },
     .revision = 0, .response = 0
 };
 
@@ -58,6 +67,15 @@ __attribute__((noreturn)) void kernel_main(void) {
     __asm__ volatile("cli");
     serial_init();
     serial_write("FluidOS kernel reached\n");
+    memory_init(memmap_request.response);
+    uint64_t first_page = pmm_allocate();
+    uint64_t second_page = pmm_allocate();
+    if (first_page && second_page && first_page != second_page &&
+        pmm_release(first_page) && pmm_release(second_page)) {
+        serial_write("Physical page allocator check passed\n");
+    } else {
+        serial_write("Physical page allocator check failed\n");
+    }
     struct limine_framebuffer_response *response = framebuffer_request.response;
     if (!response || !response->framebuffer_count || !response->framebuffers ||
         !console_display_supported(response->framebuffers[0])) {
