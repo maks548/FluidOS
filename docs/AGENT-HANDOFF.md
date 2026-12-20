@@ -116,8 +116,11 @@ install to the same target is refused. See [milestone 016](BOOT-MILESTONE-016.md
   eight process history slots and needs further stress testing.
 - User syscall 3 now blocks a process for a requested number of timer ticks;
   timer interrupts mark expired sleepers ready, and `run` can resume their
-  saved frames. See [milestone 025](BOOT-MILESTONE-025.md). QEMU interactive
-  sleep/resume verification remains pending.
+  saved frames. See [milestone 025](BOOT-MILESTONE-025.md). This was verified
+  in QEMU using a temporary `/bin/hello` that slept for 100 ticks: `run`
+  returned to the shell, `ps` showed the process ready after wakeup, and a
+  second `run` resumed it and printed the greeting. `user/hello.c` was restored
+  before the final build.
 - `installer.c` and `installer_blob.S` implement the dedicated virtual-disk
   installer. The launcher and build logic live in `scripts/`.
 
@@ -135,12 +138,36 @@ verified by booting the installed virtual disk.
 
 ## Next work
 
-Ask or infer the next milestone from the user's latest request. Possible
-directions include improving the GUI renderer, input and window management,
-or extending virtual memory and process support. The old
-[project plan](../PROJECT_PLAN.md) contains historical sequencing and may
-lag the code. Review the current implementation before relying on it.
-Avoid claiming physical hardware support or a finished desktop.
+The next planned work is stress testing process behavior, especially timer
+fairness across multiple CPU-bound processes, waking sleepers while another
+process is running, waking a sleeper when the shell is active, and recovering
+after one queued process faults while another remains runnable. The queue is
+limited to eight history slots. There are no priorities, signals, process
+arguments or parent/child relation. Inspect `kernel/user.c`,
+`kernel/interrupts.c` and `kernel/user_entry.S` before extending scheduling.
+After those tests, choose the next milestone from `../PROJECT_PLAN.md`; its
+older high-level entries may lag the implementation. Avoid claiming physical
+hardware support or a finished desktop.
+
+## Latest verified repository state
+
+- Latest commits: `a9963cf` adds syscall sleep/timer wakeup and `e082de4`
+  records its QEMU verification. Both were pushed to `origin/main`.
+- The final build and `scripts/verify-ramfs.ps1` passed after restoring the
+  temporary sleep test program. The tree was clean and `main` matched
+  `origin/main` at handoff.
+- To reproduce the sleep test, temporarily add a syscall 3 wrapper in
+  `user/hello.c` and call it with 100 ticks before the greeting; rebuild and
+  boot QEMU. In the GUI press Q, type `hello` then `run`. The prompt should
+  return while the process sleeps. After the tick deadline, `ps` should show
+  PID 1 as ready. Another `run` should resume it and print its greeting.
+  Restore `user/hello.c` and rebuild before committing any changes.
+- When QEMU is launched with `-monitor stdio` and serial redirected to a
+  file, a reliable manual check is to issue monitor `sendkey` commands, use
+  `screendump` for the framebuffer, and inspect the screenshot. The shell's
+  `Command: ...` traces also appear in serial output. A temporary PPM-to-BMP
+  conversion can make QEMU screenshots viewable; do not commit generated
+  screenshots or test disks from `build/`.
 
 ## Git and handoff workflow
 
