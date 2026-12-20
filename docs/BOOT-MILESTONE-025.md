@@ -13,10 +13,12 @@ seconds.
 
 ## Verification
 
-The kernel build passed. QEMU booted the rebuilt kernel to `GUI test opened`.
-The interactive test session did not provide a reliable way to observe shell
-commands or process state, so sleep/resume behavior is not yet claimed as
-QEMU-verified. The temporary test change to `user/hello.c` was reverted.
+The kernel build passed and QEMU booted the rebuilt kernel. For the interactive
+check, `user/hello.c` was temporarily changed to sleep for 100 ticks before
+printing. `spawn hello` followed by `run` returned to the shell while the
+process slept. After the wake tick, `ps` showed PID 1 as ready, and a second
+`run` resumed it; the program printed its greeting and returned to the shell.
+The temporary change to `user/hello.c` was reverted before the final build.
 
 ## Next
 
