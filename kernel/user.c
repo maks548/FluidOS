@@ -51,8 +51,8 @@ static process_record_t processes[PROCESS_HISTORY];
 static uint32_t next_process_id = 1;
 static process_record_t *active_process;
 
-void user_save_context(const struct exception_frame *frame) {
-    if (!active_process || !frame || (frame->cs & 3) != 3) return;
+struct exception_frame *user_save_context(const struct exception_frame *frame) {
+    if (!active_process || !frame || (frame->cs & 3) != 3) return (struct exception_frame *)frame;
     for (unsigned int i = 0; i < 15; ++i) active_process->context.registers[i] = frame->registers[i];
     active_process->context.vector = frame->vector;
     active_process->context.error = frame->error;
@@ -62,6 +62,7 @@ void user_save_context(const struct exception_frame *frame) {
     active_process->context.user_rsp = frame->user_rsp;
     active_process->context.user_ss = frame->user_ss;
     active_process->context_valid = 1;
+    return &active_process->context;
 }
 
 static void copy_path(char *to, const char *from) {

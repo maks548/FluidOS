@@ -32,24 +32,23 @@ static void log_hex(uint64_t value) {
     kernel_log(buffer);
 }
 
-void exception_dispatch(struct exception_frame *frame) {
-    if ((frame->cs & 3) == 3) user_save_context(frame);
+struct exception_frame *exception_dispatch(struct exception_frame *frame) {
     if (frame->vector == 128 && (frame->cs & 3) == 3) {
         user_syscall(frame);
-        return;
+        return user_save_context(frame);
     }
     if (frame->vector == 32) {
         timer_interrupt();
-        return;
+        return (frame->cs & 3) == 3 ? user_save_context(frame) : frame;
     }
     if (frame->vector == 33) {
         keyboard_interrupt();
-        return;
+        return (frame->cs & 3) == 3 ? user_save_context(frame) : frame;
     }
     if ((frame->cs & 3) == 3 && frame->vector < 32) user_fault(frame);
     if (frame->vector == 3) {
         ++breakpoint_count;
-        return;
+        return frame;
     }
     kernel_log("CPU exception ");
     log_hex(frame->vector);

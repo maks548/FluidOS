@@ -38,7 +38,8 @@ FluidOS is an independently developed operating system and a learning project. I
 - Address-space root tables and owned pages are grouped per user run; see [Milestone 020](docs/BOOT-MILESTONE-020.md).
 - Each process history slot has a kernel stack and saved kernel RSP; see [Milestone 021](docs/BOOT-MILESTONE-021.md).
 - Complete Ring 3 interrupt frames and CR3 are now saved in process records; see [Milestone 022](docs/BOOT-MILESTONE-022.md).
-- Next, restore saved frames and address spaces as one operation before enabling timer-driven scheduling.
+- The interrupt return path restores the active process from its saved frame; see [Milestone 023](docs/BOOT-MILESTONE-023.md).
+- Next, select a different process frame, CR3 and kernel stack as one operation before enabling timer-driven scheduling.
 - Next, add virtual memory management and guard pages.
 - Build virtual memory management and a kernel heap on top of physical pages.
 - Add storage and persistent filesystems, user mode processes and system calls before building an installer.

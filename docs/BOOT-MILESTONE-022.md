@@ -13,9 +13,6 @@ The build succeeded. QEMU ran `hello`, returned to the shell, and accepted
 
 ## Limits
 
-The saved frame is currently diagnostic process state; it is not restored to
-resume a process. Interrupt handlers still return through the original frame
-on the active kernel stack. There is no scheduler or timer-driven task switch.
-Frame restoration, address-space activation, TSS stack selection and safe
-timer/keyboard scheduling need to be implemented together before concurrent
-execution is enabled.
+At this milestone the frame was captured but not restored. The follow-up
+[milestone 023](BOOT-MILESTONE-023.md) adds same-process frame restoration.
+There is still no scheduler or timer-driven task switch.

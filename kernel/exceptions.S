@@ -190,7 +190,7 @@ syscall_entry:
     movq %rsp, %rdi
     andq $-16, %rsp
     call exception_dispatch
-    movq %r12, %rsp
+    movq %rax, %rsp
     popq %r15
     popq %r14
     popq %r13

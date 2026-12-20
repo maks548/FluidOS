@@ -8,7 +8,7 @@ int user_mount_programs(void);
 int user_run_path(tty_t *tty, uint32_t cwd, const char *path);
 void user_process_list(tty_t *tty);
 void user_process_wait(tty_t *tty, const char *args);
-void user_save_context(const struct exception_frame *frame);
+struct exception_frame *user_save_context(const struct exception_frame *frame);
 void user_syscall(struct exception_frame *frame);
 void user_fault(struct exception_frame *frame);
 #endif
