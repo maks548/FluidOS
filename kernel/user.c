@@ -37,11 +37,32 @@ static address_space_t *active_space;
 static int running, exit_code;
 static tty_t *output;
 typedef enum { PROC_UNUSED, PROC_LOADING, PROC_RUNNING, PROC_EXITED, PROC_FAULTED, PROC_LOAD_FAILED } process_state_t;
-typedef struct { uint32_t id; process_state_t state; int code; uint64_t kernel_rsp; char path[40]; } process_record_t;
+typedef struct {
+    uint32_t id;
+    process_state_t state;
+    int code, context_valid;
+    uint64_t kernel_rsp, cr3;
+    struct exception_frame context;
+    char path[40];
+} process_record_t;
 #define PROCESS_HISTORY 8
 static uint8_t process_kernel_stacks[PROCESS_HISTORY][16384] __attribute__((aligned(16)));
 static process_record_t processes[PROCESS_HISTORY];
 static uint32_t next_process_id = 1;
+static process_record_t *active_process;
+
+void user_save_context(const struct exception_frame *frame) {
+    if (!active_process || !frame || (frame->cs & 3) != 3) return;
+    for (unsigned int i = 0; i < 15; ++i) active_process->context.registers[i] = frame->registers[i];
+    active_process->context.vector = frame->vector;
+    active_process->context.error = frame->error;
+    active_process->context.rip = frame->rip;
+    active_process->context.cs = frame->cs;
+    active_process->context.flags = frame->flags;
+    active_process->context.user_rsp = frame->user_rsp;
+    active_process->context.user_ss = frame->user_ss;
+    active_process->context_valid = 1;
+}
 
 static void copy_path(char *to, const char *from) {
     uint32_t i = 0;
@@ -204,6 +225,7 @@ int user_run_path(tty_t *tty, uint32_t cwd, const char *path) {
     process->id = next_process_id++;
     process->state = PROC_LOADING;
     process->code = 0;
+    process->context_valid = 0;
     copy_path(process->path, path);
     address_space_t space;
     space.root = 0;
@@ -227,12 +249,15 @@ int user_run_path(tty_t *tty, uint32_t cwd, const char *path) {
         running = 1;
         process->state = PROC_RUNNING;
         exit_code = 0;
+        __asm__ volatile("mov %%cr3, %0" : "=r"(process->cr3));
+        active_process = process;
         uint64_t previous_kernel_stack = gdt_kernel_stack();
         gdt_set_kernel_stack((uint64_t)(process_kernel_stacks[process_slot] + sizeof(process_kernel_stacks[process_slot])));
         __asm__ volatile("mov %0, %%cr3" : : "r"(root) : "memory");
         user_enter(entry, USER_STACK_GUARD_HIGH, &process->kernel_rsp);
         __asm__ volatile("mov %0, %%cr3" : : "r"(old_root) : "memory");
         gdt_set_kernel_stack(previous_kernel_stack);
+        active_process = 0;
         running = 0;
         output = 0;
         process->code = exit_code;
@@ -269,6 +294,6 @@ void user_syscall(struct exception_frame *frame) {
 }
 
 void user_fault(struct exception_frame *frame) {
-    (void)frame;
+    user_save_context(frame);
     if (running) { exit_code = -1; user_return(); }
 }

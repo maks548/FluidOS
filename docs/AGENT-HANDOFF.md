@@ -106,6 +106,9 @@ install to the same target is refused. See [milestone 016](BOOT-MILESTONE-016.md
   stores its entry kernel RSP in the process record; see
   [milestone 021](BOOT-MILESTONE-021.md). Interrupt-frame switching is still
   pending.
+- User-originated interrupt frames and CR3 are copied into process records;
+  see [milestone 022](BOOT-MILESTONE-022.md). The frames are not yet restored
+  for rescheduling.
 - `installer.c` and `installer_blob.S` implement the dedicated virtual-disk
   installer. The launcher and build logic live in `scripts/`.
 

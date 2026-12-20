@@ -33,6 +33,7 @@ static void log_hex(uint64_t value) {
 }
 
 void exception_dispatch(struct exception_frame *frame) {
+    if ((frame->cs & 3) == 3) user_save_context(frame);
     if (frame->vector == 128 && (frame->cs & 3) == 3) {
         user_syscall(frame);
         return;

@@ -3,7 +3,7 @@
 #include <stdint.h>
 struct exception_frame {
     uint64_t registers[15];
-    uint64_t vector, error, rip, cs, flags;
+    uint64_t vector, error, rip, cs, flags, user_rsp, user_ss;
 };
 void interrupts_init(void);
 int interrupts_breakpoint_check(void);
