@@ -32,7 +32,8 @@ FluidOS is an independently developed operating system and a learning project. I
 - The terminal editor supports multiline text and saving with Ctrl+S.
 - The kernel runs the read-only `/bin/hello` ELF from the boot filesystem in Ring 3.
 - A QEMU installer creates a bootable UEFI image on a dedicated marked virtual disk.
-- Next, support writable binary files and installation of programs, then add process management.
+- Writable binary files are available through `writehex` and `appendhex`, with four 8 KiB ELF payload slots. See [Milestone 017](docs/BOOT-MILESTONE-017.md).
+- Next, add process management and support multiple independently managed user programs.
 - Next, add virtual memory management and guard pages.
 - Build virtual memory management and a kernel heap on top of physical pages.
 - Add storage and persistent filesystems, user mode processes and system calls before building an installer.

@@ -32,7 +32,7 @@ static int read_payload(unsigned int slot) {
 }
 static int header_valid(void) {
     for (unsigned int i = 0; i < 8; ++i) if (header[i] != magic[i]) return 0;
-    return get(header + 8, 4) == 1 && get(header + 20, 4) == RAMFS_IMAGE_SIZE &&
+    return get(header + 8, 4) == 2 && get(header + 20, 4) == RAMFS_IMAGE_SIZE &&
            get(header + 28, 4) == checksum(header, 28);
 }
 static int header_blank(void) {
@@ -78,7 +78,7 @@ int diskfs_save(void) {
     if (!ata_flush()) return 0;
     for (unsigned int i = 0; i < SECTOR; ++i) header[i] = 0;
     for (unsigned int i = 0; i < 8; ++i) header[i] = magic[i];
-    put(header + 8, 1, 4);
+    put(header + 8, 2, 4);
     put(header + 12, generation + 1, 8);
     put(header + 20, RAMFS_IMAGE_SIZE, 4);
     put(header + 24, hash, 4);

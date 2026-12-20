@@ -82,18 +82,20 @@ install to the same target is refused. See [milestone 016](BOOT-MILESTONE-016.md
 - `memory.c`, `pmm.c` and `heap.c` handle boot memory information,
   physical page allocation and a kernel heap. The heap uses Limine's
   direct-map offset.
-- `ramfs.c` and `fs_commands.c` provide directories and small files.
-  The writable RAM filesystem has 64 nodes and a 1024-byte file limit.
+- `ramfs.c` and `fs_commands.c` provide directories, text files and binary
+  ELF storage. Ordinary files have a 1024-byte limit; four dedicated payload
+  slots hold binary files up to 8192 bytes. `writehex` and `appendhex` accept
+  binary chunks. See [milestone 017](BOOT-MILESTONE-017.md).
   Commands include `pwd`, `ls`, `cd`, `mkdir`, `touch`, `cat`, `write`,
   `append`, `rm`, `rmdir`, `cp`, `mv` and `stat`.
 - `ata.c` and `diskfs.c` save filesystem snapshots on the marked QEMU IDE
   data disk. Two slots and checksums help recover the last valid snapshot.
-  `sync` requests a save. The format is FluidOS-specific.
+  `sync` requests a save. The format is FluidOS-specific, version 2.
 - `user.c` and `user_entry.S` load a bounded x86-64 ELF into Ring 3, with
   write/exit syscalls via interrupt 0x80. The embedded boot program
   `/bin/hello` is read-only and can be run as `hello`. Execution is
-  synchronous, one program at a time. Arbitrary writable ELF installation,
-  scheduling and general process management are not implemented.
+  synchronous, one program at a time. Host file transfer, scheduling and
+  general process management are not implemented.
 - `installer.c` and `installer_blob.S` implement the dedicated virtual-disk
   installer. The launcher and build logic live in `scripts/`.
 

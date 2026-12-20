@@ -2,6 +2,12 @@
 
 static fs_node_t nodes[RAMFS_NODES];
 static fs_node_t staging[RAMFS_NODES];
+static uint8_t program_payload[RAMFS_PROGRAM_SLOTS][RAMFS_EXEC_SIZE];
+static uint8_t staging_payload[RAMFS_PROGRAM_SLOTS][RAMFS_EXEC_SIZE];
+static uint8_t copy_staging[RAMFS_EXEC_SIZE];
+static int program_slot[RAMFS_NODES];
+static int staging_slot[RAMFS_NODES];
+static uint32_t installed_size[RAMFS_NODES];
 static uint32_t directory_users[RAMFS_NODES];
 static fs_node_t program_nodes[2];
 static const uint8_t *program_data;
@@ -57,6 +63,7 @@ int ramfs_is_program(uint32_t index) { return program_mounted && index == RAMFS_
 
 const uint8_t *ramfs_bytes(uint32_t index, uint32_t *size) {
     if (ramfs_is_program(index)) { *size = program_size; return program_data; }
+    if (index < RAMFS_NODES && program_slot[index] >= 0) { *size = installed_size[index]; return program_payload[program_slot[index]]; }
     if (index >= RAMFS_NODES || !nodes[index].used || nodes[index].directory) return 0;
     *size = nodes[index].size;
     return (const uint8_t *)nodes[index].data;
@@ -144,9 +151,53 @@ fs_result_t ramfs_write(uint32_t cwd, const char *path, const char *text, int ap
         ++end;
     }
     for (uint32_t i = pos; i < end; ++i) nodes[index].data[i] = text[i - pos];
+    program_slot[index] = -1; installed_size[index] = 0;
     nodes[index].data[end] = '\0';
     nodes[index].size = end;
     return FS_OK;
+}
+
+fs_result_t ramfs_write_bytes(uint32_t cwd, const char *path, const uint8_t *data, uint32_t size) {
+    uint32_t index;
+    fs_result_t result = ramfs_lookup(cwd, path, &index);
+    if (size > RAMFS_EXEC_SIZE) return FS_TOO_LARGE;
+    if (result == FS_NOT_FOUND) {
+        result = ramfs_create(cwd, path, 0);
+        if (result == FS_OK) result = ramfs_lookup(cwd, path, &index);
+    }
+    if (result != FS_OK) return result;
+    if (index >= RAMFS_NODES) return FS_READ_ONLY;
+    if (nodes[index].directory) return FS_IS_DIRECTORY;
+    if (size > RAMFS_FILE_SIZE && (size < 4 || data[0] != 0x7f || data[1] != 'E' || data[2] != 'L' || data[3] != 'F')) return FS_TOO_LARGE;
+    if (size > RAMFS_FILE_SIZE) {
+        int slot = program_slot[index];
+        if (slot < 0) for (int i = 0; i < RAMFS_PROGRAM_SLOTS; ++i) {
+            int occupied = 0;
+            for (uint32_t j = 0; j < RAMFS_NODES; ++j) if (program_slot[j] == i) occupied = 1;
+            if (!occupied) { slot = i; break; }
+        }
+        if (slot < 0) return FS_FULL;
+        for (uint32_t i = 0; i < size; ++i) program_payload[slot][i] = data[i];
+        program_slot[index] = slot; installed_size[index] = size; nodes[index].size = size;
+        return FS_OK;
+    }
+    if (size > RAMFS_FILE_SIZE) return FS_TOO_LARGE;
+    program_slot[index] = -1; installed_size[index] = 0;
+    for (uint32_t i = 0; i < size; ++i) nodes[index].data[i] = (char)data[i];
+    nodes[index].data[size] = 0;
+    nodes[index].size = size;
+    return FS_OK;
+}
+
+fs_result_t ramfs_append_bytes(uint32_t cwd, const char *path, const uint8_t *data, uint32_t size) {
+    uint32_t index, old_size;
+    fs_result_t result = ramfs_lookup(cwd, path, &index);
+    if (result != FS_OK) return result;
+    const uint8_t *old = ramfs_bytes(index, &old_size);
+    if (!old || size > RAMFS_EXEC_SIZE - old_size) return FS_TOO_LARGE;
+    for (uint32_t i = 0; i < old_size; ++i) copy_staging[i] = old[i];
+    for (uint32_t i = 0; i < size; ++i) copy_staging[old_size + i] = data[i];
+    return ramfs_write_bytes(cwd, path, copy_staging, old_size + size);
 }
 
 fs_result_t ramfs_remove(uint32_t cwd, const char *path) {
@@ -155,6 +206,7 @@ fs_result_t ramfs_remove(uint32_t cwd, const char *path) {
     if (result != FS_OK) return result;
     if (index >= RAMFS_NODES) return FS_READ_ONLY;
     if (nodes[index].directory) return FS_IS_DIRECTORY;
+    program_slot[index] = -1; installed_size[index] = 0;
     nodes[index].used = 0;
     return FS_OK;
 }
@@ -184,9 +236,12 @@ fs_result_t ramfs_copy(uint32_t cwd, const char *source, const char *destination
     if (result != FS_OK) return result;
     if (index >= RAMFS_NODES) return FS_READ_ONLY;
     if (nodes[index].directory) return FS_IS_DIRECTORY;
+    uint32_t size; const uint8_t *bytes = ramfs_bytes(index, &size);
+    if (!bytes) return FS_BAD_PATH;
+    for (uint32_t i = 0; i < size; ++i) copy_staging[i] = bytes[i];
     result = ramfs_create(cwd, destination, 0);
     if (result != FS_OK) return result;
-    return ramfs_write(cwd, destination, nodes[index].data, 0);
+    return ramfs_write_bytes(cwd, destination, copy_staging, size);
 }
 
 fs_result_t ramfs_move(uint32_t cwd, const char *source, const char *destination) {
@@ -217,6 +272,8 @@ void ramfs_init(void) {
     for (uint32_t i = 0; i < RAMFS_NODES; ++i) {
         nodes[i].used = 0;
         directory_users[i] = 0;
+        program_slot[i] = -1;
+        installed_size[i] = 0;
     }
     nodes[0].used = nodes[0].directory = 1;
     nodes[0].parent = nodes[0].size = 0;
@@ -253,8 +310,16 @@ void ramfs_export(uint8_t *image) {
         for (uint32_t j = 0; j < RAMFS_NAME; ++j)
             *image++ = node->used ? (uint8_t)node->name[j] : 0;
         for (uint32_t j = 0; j < RAMFS_FILE_SIZE; ++j)
-            *image++ = node->used && j < node->size ? (uint8_t)node->data[j] : 0;
+            *image++ = node->used && !node->directory && program_slot[i] < 0 && j < node->size ? (uint8_t)node->data[j] : 0;
+        *image++ = program_slot[i] < 0 ? 0xff : (uint8_t)program_slot[i];
     }
+    for (uint32_t i = 0; i < RAMFS_PROGRAM_SLOTS; ++i)
+        for (uint32_t j = 0; j < RAMFS_EXEC_SIZE; ++j) {
+            uint8_t value = 0;
+            for (uint32_t n = 0; n < RAMFS_NODES; ++n)
+                if (program_slot[n] == (int)i && j < installed_size[n]) value = program_payload[i][j];
+            *image++ = value;
+        }
 }
 
 int ramfs_import(const uint8_t *image) {
@@ -264,14 +329,19 @@ int ramfs_import(const uint8_t *image) {
         node->directory = *image++;
         node->parent = get32(image); image += 4;
         node->size = get32(image); image += 4;
-        if (node->used > 1 || node->directory > 1 || node->size > RAMFS_FILE_SIZE ||
+        if (node->used > 1 || node->directory > 1 || node->size > RAMFS_EXEC_SIZE ||
             (node->directory && node->size)) return 0;
         for (uint32_t j = 0; j < RAMFS_NAME; ++j) node->name[j] = (char)*image++;
         if (node->name[RAMFS_NAME - 1]) return 0;
         for (uint32_t j = 0; j < RAMFS_FILE_SIZE; ++j) node->data[j] = (char)*image++;
         node->data[RAMFS_FILE_SIZE] = 0;
-        node->data[node->size] = 0;
+        uint8_t slot = *image++;
+        staging_slot[i] = slot == 0xff ? -1 : (int)slot;
+        if (staging_slot[i] >= (int)RAMFS_PROGRAM_SLOTS || (node->size > RAMFS_FILE_SIZE) != (staging_slot[i] >= 0)) return 0;
+        if (staging_slot[i] >= 0 && node->size > RAMFS_EXEC_SIZE) return 0;
     }
+    for (uint32_t i = 0; i < RAMFS_PROGRAM_SLOTS; ++i)
+        for (uint32_t j = 0; j < RAMFS_EXEC_SIZE; ++j) staging_payload[i][j] = *image++;
     if (!staging[0].used || !staging[0].directory || staging[0].parent != 0) return 0;
     for (uint32_t i = 1; i < RAMFS_NODES; ++i) {
         if (!staging[i].used) continue;
@@ -289,9 +359,24 @@ int ramfs_import(const uint8_t *image) {
             if (staging[j].used && staging[j].parent == staging[i].parent &&
                 same_name(staging[j].name, staging[i].name)) return 0;
     }
+    uint32_t program_count = 0;
+    for (uint32_t i = 0; i < RAMFS_NODES; ++i) if (staging_slot[i] >= 0) {
+        if (!staging[i].used || staging[i].directory || staging[i].size > RAMFS_EXEC_SIZE || ++program_count > RAMFS_PROGRAM_SLOTS) return 0;
+        for (uint32_t j = 0; j < i; ++j) if (staging_slot[j] == staging_slot[i]) return 0;
+        uint8_t *binary = staging_payload[staging_slot[i]];
+        if (binary[0] != 0x7f || binary[1] != 'E' || binary[2] != 'L' || binary[3] != 'F') return 0;
+    }
     for (uint32_t i = 0; i < RAMFS_NODES; ++i) {
         nodes[i] = staging[i];
         directory_users[i] = 0;
+        program_slot[i] = staging_slot[i];
+        installed_size[i] = 0;
+    }
+    for (uint32_t i = 0; i < RAMFS_NODES; ++i) {
+        if (program_slot[i] >= 0) {
+            int slot = program_slot[i]; installed_size[i] = nodes[i].size;
+            for (uint32_t j = 0; j < RAMFS_EXEC_SIZE; ++j) program_payload[slot][j] = staging_payload[slot][j];
+        }
     }
     return 1;
 }

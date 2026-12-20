@@ -107,6 +107,29 @@ static void cmd_write(tty_t *tty, uint32_t *cwd, const char *args) {
     const char *content = split_path(args, path);
     report_change(tty, ramfs_write(*cwd, path, content, 0));
 }
+static int hex_value(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+static void decode_hex(tty_t *tty, uint32_t *cwd, const char *args, int append) {
+    char path[TTY_LINE_CAPACITY + 1];
+    const char *hex = split_path(args, path);
+    uint8_t bytes[RAMFS_FILE_SIZE];
+    uint32_t count = 0;
+    while (hex[0] && hex[1]) {
+        int high = hex_value(hex[0]), low = hex_value(hex[1]);
+        if (high < 0 || low < 0 || count == RAMFS_FILE_SIZE) { tty_write(tty, "Invalid or oversized hex data.\n"); return; }
+        bytes[count++] = (uint8_t)((high << 4) | low);
+        hex += 2;
+    }
+    if (!path[0] || !count || *hex) { tty_write(tty, "Usage: writehex path even-length-hex\n"); return; }
+    report_change(tty, append ? ramfs_append_bytes(*cwd, path, bytes, count) :
+                                ramfs_write_bytes(*cwd, path, bytes, count));
+}
+static void cmd_writehex(tty_t *tty, uint32_t *cwd, const char *args) { decode_hex(tty, cwd, args, 0); }
+static void cmd_appendhex(tty_t *tty, uint32_t *cwd, const char *args) { decode_hex(tty, cwd, args, 1); }
 static void cmd_append(tty_t *tty, uint32_t *cwd, const char *args) {
     char path[TTY_LINE_CAPACITY + 1];
     const char *content = split_path(args, path);
@@ -150,7 +173,6 @@ static void cmd_stat(tty_t *tty, uint32_t *cwd, const char *args) {
     tty_write(tty, digits + pos);
     tty_write(tty, " bytes\n");
 }
-
 static const fs_command_t commands[] = {
     {"pwd", "Show current directory", cmd_pwd},
     {"ls", "List directory", cmd_ls},
@@ -159,6 +181,8 @@ static const fs_command_t commands[] = {
     {"touch", "Create empty file", cmd_touch},
     {"cat", "Read text file", cmd_cat},
     {"write", "Write text: write path text", cmd_write},
+    {"writehex", "Write binary bytes from hexadecimal input", cmd_writehex},
+    {"appendhex", "Append binary bytes from hexadecimal input", cmd_appendhex},
     {"append", "Append text: append path text", cmd_append},
     {"rm", "Remove file", cmd_rm},
     {"rmdir", "Remove empty directory", cmd_rmdir},
