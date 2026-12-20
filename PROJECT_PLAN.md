@@ -36,7 +36,8 @@ FluidOS is an independently developed operating system and a learning project. I
 - Basic process IDs, run states and an eight-entry history are available through `ps` and `wait`; see [Milestone 018](docs/BOOT-MILESTONE-018.md).
 - User stacks now have unmapped guard pages on both sides; see [Milestone 019](docs/BOOT-MILESTONE-019.md).
 - Address-space root tables and owned pages are grouped per user run; see [Milestone 020](docs/BOOT-MILESTONE-020.md).
-- Next, add per-process kernel stacks and saved CPU contexts before attempting timer-driven scheduling.
+- Each process history slot has a kernel stack and saved kernel RSP; see [Milestone 021](docs/BOOT-MILESTONE-021.md).
+- Next, save and restore complete interrupt frames so timer-driven context switching can be introduced safely.
 - Next, add virtual memory management and guard pages.
 - Build virtual memory management and a kernel heap on top of physical pages.
 - Add storage and persistent filesystems, user mode processes and system calls before building an installer.

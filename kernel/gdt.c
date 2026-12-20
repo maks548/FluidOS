@@ -42,3 +42,9 @@ int gdt_check(void) {
     __asm__ volatile("str %0" : "=r"(task));
     return code == 0x08 && task == 0x18;
 }
+
+uint64_t gdt_kernel_stack(void) { return tss.rsp[0]; }
+
+void gdt_set_kernel_stack(uint64_t stack_top) {
+    tss.rsp[0] = stack_top;
+}

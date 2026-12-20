@@ -9,7 +9,8 @@ user_enter:
     pushq %r13
     pushq %r14
     pushq %r15
-    movq %rsp, saved_kernel_rsp(%rip)
+    movq %rdx, saved_kernel_rsp_ptr(%rip)
+    movq %rsp, (%rdx)
     pushq $0x2b
     pushq %rsi
     pushfq
@@ -37,7 +38,8 @@ user_enter:
 
 .global user_return
 user_return:
-    movq saved_kernel_rsp(%rip), %rsp
+    movq saved_kernel_rsp_ptr(%rip), %rax
+    movq (%rax), %rsp
     popq %r15
     popq %r14
     popq %r13
@@ -49,4 +51,4 @@ user_return:
 
 .section .bss
 .align 8
-saved_kernel_rsp: .skip 8
+saved_kernel_rsp_ptr: .skip 8

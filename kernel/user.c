@@ -1,6 +1,7 @@
 #include "user.h"
 #include "pmm.h"
 #include "ramfs.h"
+#include "gdt.h"
 
 #define PAGE 4096ULL
 #define ADDRESS_MASK 0x000ffffffffff000ULL
@@ -24,7 +25,7 @@ struct program_header {
     uint64_t offset, vaddr, paddr, filesz, memsz, align;
 };
 extern const uint8_t hello_elf_start[], hello_elf_end[];
-extern void user_enter(uint64_t entry, uint64_t stack);
+extern void user_enter(uint64_t entry, uint64_t stack, uint64_t *saved_kernel_rsp);
 extern __attribute__((noreturn)) void user_return(void);
 typedef struct {
     uint64_t root;
@@ -36,8 +37,9 @@ static address_space_t *active_space;
 static int running, exit_code;
 static tty_t *output;
 typedef enum { PROC_UNUSED, PROC_LOADING, PROC_RUNNING, PROC_EXITED, PROC_FAULTED, PROC_LOAD_FAILED } process_state_t;
-typedef struct { uint32_t id; process_state_t state; int code; char path[40]; } process_record_t;
+typedef struct { uint32_t id; process_state_t state; int code; uint64_t kernel_rsp; char path[40]; } process_record_t;
 #define PROCESS_HISTORY 8
+static uint8_t process_kernel_stacks[PROCESS_HISTORY][16384] __attribute__((aligned(16)));
 static process_record_t processes[PROCESS_HISTORY];
 static uint32_t next_process_id = 1;
 
@@ -198,6 +200,7 @@ int user_run_path(tty_t *tty, uint32_t cwd, const char *path) {
     if (!image) { tty_write(tty, "Not an executable file.\n"); return 1; }
     if (!direct || running) { tty_write(tty, "User mode unavailable.\n"); return 1; }
     process_record_t *process = &processes[(next_process_id - 1) % PROCESS_HISTORY];
+    uint32_t process_slot = (uint32_t)(process - processes);
     process->id = next_process_id++;
     process->state = PROC_LOADING;
     process->code = 0;
@@ -224,9 +227,12 @@ int user_run_path(tty_t *tty, uint32_t cwd, const char *path) {
         running = 1;
         process->state = PROC_RUNNING;
         exit_code = 0;
+        uint64_t previous_kernel_stack = gdt_kernel_stack();
+        gdt_set_kernel_stack((uint64_t)(process_kernel_stacks[process_slot] + sizeof(process_kernel_stacks[process_slot])));
         __asm__ volatile("mov %0, %%cr3" : : "r"(root) : "memory");
-        user_enter(entry, USER_STACK_GUARD_HIGH);
+        user_enter(entry, USER_STACK_GUARD_HIGH, &process->kernel_rsp);
         __asm__ volatile("mov %0, %%cr3" : : "r"(old_root) : "memory");
+        gdt_set_kernel_stack(previous_kernel_stack);
         running = 0;
         output = 0;
         process->code = exit_code;
