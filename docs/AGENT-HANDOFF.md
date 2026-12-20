@@ -1,0 +1,132 @@
+# FluidOS project handoff
+
+## Purpose and user preferences
+
+FluidOS is Maksymilian's open-source learning project. The goal is to build
+an independently developed operating system with its own kernel and eventually
+a customizable, fluid graphical desktop. LunariaOS is a visual inspiration
+only. The user is a beginner in C, assembly, operating systems and Git.
+Explain concepts and changes in Polish, step by step, with practical examples.
+The user wants the agent to do most of the building and document successful
+milestones, commit them and push to GitHub. Keep repository documentation and
+code in English. Personal Polish learning notes live in the ignored local
+`LEARNING_PL.local.md` when available. Do not rely on that file being on GitHub.
+
+## Repository and environment
+
+- GitHub: https://github.com/maks548/FluidOS
+- Main branch: `main`; remote traditionally named `origin`. Check the current
+  branch, status and remote before working.
+- Local checkout on the original Windows machine:
+  `C:\Users\Maksymilian\Desktop\FluidOS\OS_GIT`.
+- Target: x86-64, UEFI, QEMU `pc` machine. Development host: Windows with
+  PowerShell. Use free tools. Test with virtual disks only. Do not attach or
+  install onto a physical host disk.
+- C freestanding kernel, small assembly stubs, Clang and LLD from LLVM.
+  Limine is the current bootloader. A custom bootloader was deferred for later
+  learning. QEMU and LLVM are expected under Program Files on Windows.
+- Build downloads a pinned Limine v12.12.0 archive if absent and verifies
+  SHA-256. Generated `build/` and `.tools/` are ignored by Git.
+
+## Build and use
+
+From PowerShell in the repository root
+
+```powershell
+.\scripts\build.ps1
+.\scripts\run-qemu.ps1
+```
+
+If execution policy blocks scripts, see [Windows setup](DEVELOPMENT_WINDOWS.md)
+for per-process invocation. QEMU displays the Limine menu, then the graphical
+test screen. Press Enter to toggle the test button state, Q to return to the
+terminal, and type `gui` to reopen it. The screen is keyboard-controlled.
+Alt+F1 and Alt+F2 switch terminal sessions. Type `help` for shell commands.
+Serial output appears in PowerShell. Stop QEMU with Ctrl+C in PowerShell.
+
+For the virtual installer, build first and run
+
+```powershell
+.\scripts\run-qemu.ps1 -InstallTarget
+```
+
+Press Q in the graphical screen, type `install`, then `install confirm`.
+After completion stop QEMU and run
+
+```powershell
+.\scripts\run-qemu.ps1 -BootInstalled
+```
+
+The installer checks the dedicated marked 32 MiB virtual target. It creates
+an MBR/FAT16 UEFI boot volume containing the current kernel and Limine.
+It refuses an unmarked or already installed target. The separate 4 MiB data
+image is not the installation target. Existing images are reused, so a second
+install to the same target is refused. See [milestone 016](BOOT-MILESTONE-016.md).
+
+## Current implementation
+
+- `kernel/kernel.c` owns boot requests, initialization, the main event loop
+  and GUI/TTY switching. `kernel/limine.h` contains the protocol declarations;
+  `kernel/linker.ld` lays out the kernel ELF.
+- `kernel/console_display.c` draws text and rectangles directly into the
+  Limine 32-bit RGB framebuffer using its pitch and color masks. It contains
+  a 5x7 bitmap font, terminal rendering and the simple GUI test. There is no
+  mouse driver, window manager or desktop yet.
+- `keyboard.c`, `tty.c`, `shell.c` and `editor.c` implement PS/2 keyboard
+  input, two virtual terminals, line editing, command dispatch and a text
+  editor. Use Ctrl+S to save in the editor and Ctrl+Q to exit. If unsaved,
+  press Ctrl+Q twice to discard.
+- `gdt.c`, `gdt_load.S`, `interrupts.c`, `exceptions.S`, and `timer.c`
+  set up GDT/TSS, IDT, exception handling, legacy PIC and timer/keyboard
+  interrupts. The double fault has a dedicated stack.
+- `memory.c`, `pmm.c` and `heap.c` handle boot memory information,
+  physical page allocation and a kernel heap. The heap uses Limine's
+  direct-map offset.
+- `ramfs.c` and `fs_commands.c` provide directories and small files.
+  The writable RAM filesystem has 64 nodes and a 1024-byte file limit.
+  Commands include `pwd`, `ls`, `cd`, `mkdir`, `touch`, `cat`, `write`,
+  `append`, `rm`, `rmdir`, `cp`, `mv` and `stat`.
+- `ata.c` and `diskfs.c` save filesystem snapshots on the marked QEMU IDE
+  data disk. Two slots and checksums help recover the last valid snapshot.
+  `sync` requests a save. The format is FluidOS-specific.
+- `user.c` and `user_entry.S` load a bounded x86-64 ELF into Ring 3, with
+  write/exit syscalls via interrupt 0x80. The embedded boot program
+  `/bin/hello` is read-only and can be run as `hello`. Execution is
+  synchronous, one program at a time. Arbitrary writable ELF installation,
+  scheduling and general process management are not implemented.
+- `installer.c` and `installer_blob.S` implement the dedicated virtual-disk
+  installer. The launcher and build logic live in `scripts/`.
+
+## History and verification
+
+The milestones progressed from UEFI boot and framebuffer text to keyboard,
+shell, memory management, interrupts, persistent storage, editor, Ring 3 ELF
+execution, read-only executable filesystem mounting and virtual installation.
+See the individual `docs/BOOT-MILESTONE-*.md` files for historical tests and
+limits. [GUI test](GUI-TEST.md) describes the latest graphical smoke test.
+At commit `37c800d`, the build succeeded and a headless QEMU boot logged
+`GUI test opened`; the test sent Enter, Q and then `gui` through the QEMU
+monitor and captured a framebuffer screenshot. The installer was previously
+verified by booting the installed virtual disk.
+
+## Next work
+
+Ask or infer the next milestone from the user's latest request. Possible
+directions include improving the GUI renderer, input and window management,
+or extending virtual memory and process support. The old
+[project plan](../PROJECT_PLAN.md) contains historical sequencing and may
+lag the code. Review the current implementation before relying on it.
+Avoid claiming physical hardware support or a finished desktop.
+
+## Git and handoff workflow
+
+1. Inspect `git status --short --branch`, recent commits and the relevant
+   files. Preserve user changes and avoid unrelated edits.
+2. Make a small change, document behavior and limitations, then build and
+   exercise it in QEMU when possible.
+3. Stage only intended files, commit with a descriptive message and push
+   `git push origin main` when working on main with the user's authorization.
+   If branches diverge, inspect both histories before integrating. Never
+   force-push or discard changes to resolve a rejection.
+4. Report the test result, commit and push status, and concise Polish usage
+   instructions to the user. If a test or push was blocked, state that clearly.
