@@ -40,7 +40,8 @@ FluidOS is an independently developed operating system and a learning project. I
 - Complete Ring 3 interrupt frames and CR3 are now saved in process records; see [Milestone 022](docs/BOOT-MILESTONE-022.md).
 - The interrupt return path restores the active process from its saved frame; see [Milestone 023](docs/BOOT-MILESTONE-023.md).
 - Timer-driven round-robin scheduling now selects another ready/running process frame, CR3 and kernel stack; see [Milestone 024](docs/BOOT-MILESTONE-024.md).
-- Next, stress-test timer fairness and process-fault recovery, then add blocking and wakeup states.
+- User processes can block with the `sleep(ticks)` syscall and are marked ready by timer ticks; see [Milestone 025](docs/BOOT-MILESTONE-025.md). QEMU interactive sleep/resume verification is still pending.
+- Next, stress-test timer fairness, sleep/resume and process-fault recovery.
 - Next, add virtual memory management and guard pages.
 - Build virtual memory management and a kernel heap on top of physical pages.
 - Add storage and persistent filesystems, user mode processes and system calls before building an installer.

@@ -14,4 +14,5 @@ struct exception_frame *user_save_context(const struct exception_frame *frame);
 struct exception_frame *user_dispatch_frame(struct exception_frame *frame, int rotate);
 void user_syscall(struct exception_frame *frame);
 void user_fault(struct exception_frame *frame);
+void user_timer_tick(void);
 #endif

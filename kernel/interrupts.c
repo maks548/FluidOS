@@ -39,6 +39,7 @@ struct exception_frame *exception_dispatch(struct exception_frame *frame) {
     }
     if (frame->vector == 32) {
         timer_interrupt();
+        user_timer_tick();
         return (frame->cs & 3) == 3 ? user_dispatch_frame(frame, 1) : frame;
     }
     if (frame->vector == 33) {

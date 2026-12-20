@@ -2,6 +2,7 @@
 #include "pmm.h"
 #include "ramfs.h"
 #include "gdt.h"
+#include "timer.h"
 
 #define PAGE 4096ULL
 #define ADDRESS_MASK 0x000ffffffffff000ULL
@@ -25,7 +26,7 @@ struct program_header {
     uint64_t offset, vaddr, paddr, filesz, memsz, align;
 };
 extern const uint8_t hello_elf_start[], hello_elf_end[];
-extern void user_enter(uint64_t entry, uint64_t stack, uint64_t *saved_kernel_rsp);
+extern void user_enter(uint64_t *saved_kernel_rsp, struct exception_frame *frame);
 extern __attribute__((noreturn)) void user_return(void);
 typedef struct {
     uint64_t root;
@@ -36,12 +37,12 @@ static uint64_t direct;
 static address_space_t *active_space;
 static int running, exit_code;
 static tty_t *output;
-typedef enum { PROC_UNUSED, PROC_LOADING, PROC_READY, PROC_RUNNING, PROC_EXITED, PROC_FAULTED, PROC_LOAD_FAILED } process_state_t;
+typedef enum { PROC_UNUSED, PROC_LOADING, PROC_READY, PROC_RUNNING, PROC_BLOCKED, PROC_EXITED, PROC_FAULTED, PROC_LOAD_FAILED } process_state_t;
 typedef struct {
     uint32_t id;
     process_state_t state;
     int code, context_valid;
-    uint64_t kernel_rsp, cr3;
+    uint64_t kernel_rsp, cr3, wake_tick;
     address_space_t space;
     struct exception_frame context;
     char path[40];
@@ -52,6 +53,14 @@ static process_record_t processes[PROCESS_HISTORY];
 static uint32_t next_process_id = 1;
 static process_record_t *active_process;
 static uint64_t scheduler_cr3, scheduler_kernel_stack;
+
+static void wake_processes(void) {
+    uint64_t now = timer_ticks();
+    for (unsigned int i = 0; i < PROCESS_HISTORY; ++i)
+        if (processes[i].state == PROC_BLOCKED && now >= processes[i].wake_tick)
+            processes[i].state = PROC_READY;
+}
+void user_timer_tick(void) { wake_processes(); }
 
 struct exception_frame *user_save_context(const struct exception_frame *frame) {
     if (!active_process || !frame || (frame->cs & 3) != 3) return (struct exception_frame *)frame;
@@ -82,6 +91,7 @@ static const char *state_name(process_state_t state) {
         case PROC_LOADING: return "loading";
         case PROC_READY: return "ready";
         case PROC_RUNNING: return "running";
+        case PROC_BLOCKED: return "blocked";
         case PROC_EXITED: return "exited";
         case PROC_FAULTED: return "faulted";
         case PROC_LOAD_FAILED: return "load-failed";
@@ -225,7 +235,7 @@ static process_record_t *prepare_process(tty_t *tty, uint32_t cwd, const char *p
     if (!image) { tty_write(tty, "Not an executable file.\n"); return (process_record_t *)1; }
     if (!direct || running) { tty_write(tty, "User mode unavailable.\n"); return (process_record_t *)1; }
     process_record_t *process = &processes[(next_process_id - 1) % PROCESS_HISTORY];
-    if (process->state == PROC_READY || process->state == PROC_RUNNING) {
+    if (process->state == PROC_READY || process->state == PROC_RUNNING || process->state == PROC_BLOCKED) {
         tty_write(tty, "Process table is full.\n"); return (process_record_t *)1;
     }
     process->id = next_process_id++;
@@ -280,7 +290,8 @@ int user_spawn_path(tty_t *tty, uint32_t cwd, const char *path) {
 static struct exception_frame *schedule_user_frame(struct exception_frame *frame, int rotate) {
     if (!running || !active_process) return frame;
     process_record_t *current = active_process;
-    if (current->state == PROC_RUNNING) user_save_context(frame);
+    if (frame && (frame->cs & 3) == 3) user_save_context(frame);
+    wake_processes();
     uint32_t current_slot = (uint32_t)(current - processes);
     process_record_t *next = 0;
     if (!rotate && current->state == PROC_RUNNING) next = current;
@@ -313,8 +324,11 @@ struct exception_frame *user_dispatch_frame(struct exception_frame *frame, int r
 void user_start_queue(tty_t *tty) {
     if (running) { tty_write(tty, "Process queue is already running.\n"); return; }
     process_record_t *first = 0;
-    for (unsigned int i = 0; i < PROCESS_HISTORY; ++i)
+    for (unsigned int i = 0; i < PROCESS_HISTORY; ++i) {
+        if (processes[i].state == PROC_BLOCKED && timer_ticks() >= processes[i].wake_tick)
+            processes[i].state = PROC_READY;
         if (processes[i].state == PROC_READY && processes[i].context_valid) { first = &processes[i]; break; }
+    }
     if (!first) { tty_write(tty, "No ready processes. Use spawn first.\n"); return; }
     __asm__ volatile("mov %%cr3, %0" : "=r"(scheduler_cr3));
     scheduler_kernel_stack = gdt_kernel_stack();
@@ -322,7 +336,7 @@ void user_start_queue(tty_t *tty) {
     active_space = &first->space; first->state = PROC_RUNNING;
     gdt_set_kernel_stack((uint64_t)(process_kernel_stacks[first - processes] + sizeof(process_kernel_stacks[0])));
     __asm__ volatile("mov %0, %%cr3" : : "r"(first->cr3) : "memory");
-    user_enter(first->context.rip, first->context.user_rsp, &first->kernel_rsp);
+    user_enter(&first->kernel_rsp, &first->context);
     __asm__ volatile("mov %0, %%cr3" : : "r"(scheduler_cr3) : "memory");
     gdt_set_kernel_stack(scheduler_kernel_stack);
     output = 0;
@@ -349,6 +363,15 @@ void user_syscall(struct exception_frame *frame) {
         exit_code = (int)frame->registers[9];
         active_process->code = exit_code;
         active_process->state = exit_code ? PROC_FAULTED : PROC_EXITED;
+        return;
+    }
+    if (number == 3) {
+        uint64_t delay = frame->registers[9];
+        if (delay) {
+            active_process->wake_tick = timer_ticks() + delay;
+            active_process->state = PROC_BLOCKED;
+        }
+        frame->registers[14] = 0;
         return;
     }
     if (number == 1) {

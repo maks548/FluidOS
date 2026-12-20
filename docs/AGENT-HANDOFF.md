@@ -114,6 +114,10 @@ install to the same target is refused. See [milestone 016](BOOT-MILESTONE-016.md
   rotate among their saved Ring 3 frames, CR3 values and TSS kernel stacks;
   see [milestone 024](BOOT-MILESTONE-024.md). The queue is limited to the
   eight process history slots and needs further stress testing.
+- User syscall 3 now blocks a process for a requested number of timer ticks;
+  timer interrupts mark expired sleepers ready, and `run` can resume their
+  saved frames. See [milestone 025](BOOT-MILESTONE-025.md). QEMU interactive
+  sleep/resume verification remains pending.
 - `installer.c` and `installer_blob.S` implement the dedicated virtual-disk
   installer. The launcher and build logic live in `scripts/`.
 
