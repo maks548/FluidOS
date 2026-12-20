@@ -26,8 +26,13 @@ struct program_header {
 extern const uint8_t hello_elf_start[], hello_elf_end[];
 extern void user_enter(uint64_t entry, uint64_t stack);
 extern __attribute__((noreturn)) void user_return(void);
-static uint64_t direct, owned[MAX_PAGES], mapped[MAX_MAPPINGS];
-static unsigned int owned_count, mapped_count;
+typedef struct {
+    uint64_t root;
+    uint64_t owned[MAX_PAGES], mapped[MAX_MAPPINGS];
+    unsigned int owned_count, mapped_count;
+} address_space_t;
+static uint64_t direct;
+static address_space_t *active_space;
 static int running, exit_code;
 static tty_t *output;
 typedef enum { PROC_UNUSED, PROC_LOADING, PROC_RUNNING, PROC_EXITED, PROC_FAULTED, PROC_LOAD_FAILED } process_state_t;
@@ -95,17 +100,17 @@ int user_mount_programs(void) {
     return ramfs_mount_program(hello_elf_start, (uint32_t)(hello_elf_end - hello_elf_start));
 }
 static uint64_t new_page(void) {
-    if (owned_count == MAX_PAGES) return 0;
+    if (!active_space || active_space->owned_count == MAX_PAGES) return 0;
     uint64_t physical = pmm_allocate();
     if (!physical) return 0;
-    owned[owned_count++] = physical;
+    active_space->owned[active_space->owned_count++] = physical;
     uint64_t *page = (uint64_t *)(direct + physical);
     for (unsigned int i = 0; i < PAGE / 8; ++i) page[i] = 0;
     return physical;
 }
 static uint64_t *table(uint64_t physical) { return (uint64_t *)(direct + (physical & ADDRESS_MASK)); }
 static int map_page(uint64_t root, uint64_t virtual, int writable) {
-    if (mapped_count == MAX_MAPPINGS) return 0;
+    if (!active_space || active_space->mapped_count == MAX_MAPPINGS) return 0;
     uint64_t *current = table(root);
     for (int shift = 39; shift >= 21; shift -= 9) {
         unsigned int index = (unsigned int)((virtual >> shift) & 511);
@@ -121,7 +126,7 @@ static int map_page(uint64_t root, uint64_t virtual, int writable) {
     uint64_t physical = new_page();
     if (!physical) return 0;
     current[index] = physical | 5 | (writable ? 2 : 0);
-    mapped[mapped_count++] = virtual;
+    active_space->mapped[active_space->mapped_count++] = virtual;
     return 1;
 }
 static uint64_t lookup(uint64_t root, uint64_t virtual) {
@@ -136,7 +141,9 @@ static uint64_t lookup(uint64_t root, uint64_t virtual) {
 }
 static int readable(uint64_t address) {
     uint64_t page = address & ~(PAGE - 1);
-    for (unsigned int i = 0; i < mapped_count; ++i) if (mapped[i] == page) return 1;
+    if (!active_space) return 0;
+    for (unsigned int i = 0; i < active_space->mapped_count; ++i)
+        if (active_space->mapped[i] == page) return 1;
     return 0;
 }
 static int load_elf(uint64_t root, const uint8_t *image, uint64_t size, uint64_t *entry) {
@@ -195,10 +202,15 @@ int user_run_path(tty_t *tty, uint32_t cwd, const char *path) {
     process->state = PROC_LOADING;
     process->code = 0;
     copy_path(process->path, path);
+    address_space_t space;
+    space.root = 0;
+    space.owned_count = 0;
+    space.mapped_count = 0;
+    active_space = &space;
     uint64_t old_root;
     __asm__ volatile("mov %%cr3, %0" : "=r"(old_root));
-    owned_count = mapped_count = 0;
     uint64_t root = new_page(), entry = 0;
+    space.root = root;
     if (root) {
         uint64_t *old = table(old_root), *fresh = table(root);
         for (unsigned int i = 256; i < 512; ++i) fresh[i] = old[i];
@@ -221,8 +233,8 @@ int user_run_path(tty_t *tty, uint32_t cwd, const char *path) {
         process->state = exit_code ? PROC_FAULTED : PROC_EXITED;
         if (exit_code) tty_write(tty, "User program exited with an error.\n");
     }
-    while (owned_count) pmm_release(owned[--owned_count]);
-    mapped_count = 0;
+    while (space.owned_count) pmm_release(space.owned[--space.owned_count]);
+    active_space = 0;
     return 1;
 }
 
