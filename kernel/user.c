@@ -6,7 +6,10 @@
 #define ADDRESS_MASK 0x000ffffffffff000ULL
 #define MAX_PAGES 128
 #define MAX_MAPPINGS 64
-#define STACK_BASE 0x800000ULL
+#define USER_STACK_GUARD_LOW 0x7ff000ULL
+#define USER_STACK_BASE 0x800000ULL
+#define USER_STACK_PAGES 4
+#define USER_STACK_GUARD_HIGH (USER_STACK_BASE + USER_STACK_PAGES * PAGE)
 
 struct elf_header {
     uint8_t ident[16];
@@ -161,8 +164,10 @@ static int load_elf(uint64_t root, const uint8_t *image, uint64_t size, uint64_t
         if ((ph->flags & 1) && elf->entry >= ph->vaddr && elf->entry < end) entry_mapped = 1;
     }
     if (!entry_mapped) return 0;
-    for (unsigned int i = 0; i < 4; ++i)
-        if (!map_page(root, STACK_BASE + i * PAGE, 1)) return 0;
+    /* Leave one unmapped page on each side so stack overflow is contained. */
+    for (unsigned int i = 0; i < USER_STACK_PAGES; ++i)
+        if (!map_page(root, USER_STACK_BASE + i * PAGE, 1)) return 0;
+    if (lookup(root, USER_STACK_GUARD_LOW) || lookup(root, USER_STACK_GUARD_HIGH)) return 0;
     *entry = elf->entry;
     return 1;
 }
@@ -208,7 +213,7 @@ int user_run_path(tty_t *tty, uint32_t cwd, const char *path) {
         process->state = PROC_RUNNING;
         exit_code = 0;
         __asm__ volatile("mov %0, %%cr3" : : "r"(root) : "memory");
-        user_enter(entry, STACK_BASE + 4 * PAGE);
+        user_enter(entry, USER_STACK_GUARD_HIGH);
         __asm__ volatile("mov %0, %%cr3" : : "r"(old_root) : "memory");
         running = 0;
         output = 0;

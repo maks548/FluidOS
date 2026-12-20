@@ -97,6 +97,9 @@ install to the same target is refused. See [milestone 016](BOOT-MILESTONE-016.md
   synchronous, one program at a time. The shell's `ps` and `wait PID` commands
   inspect the eight most recent run records; there is no scheduler or
   background execution. See [milestone 018](BOOT-MILESTONE-018.md).
+- The four-page Ring 3 stack has unmapped guard pages on both sides; see
+  [milestone 019](BOOT-MILESTONE-019.md). Stack overflow termination has not
+  yet been exercised by a dedicated test ELF.
 - `installer.c` and `installer_blob.S` implement the dedicated virtual-disk
   installer. The launcher and build logic live in `scripts/`.
 
