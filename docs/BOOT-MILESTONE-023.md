@@ -7,6 +7,10 @@ copy. Assembly restores its registers and executes `iretq` from the saved
 frame. Kernel-originated interrupts still return through their original
 stack frame.
 
+Each process record also owns its address-space root and the physical-page
+and user-mapping lists for the lifetime of the run. The loader releases those
+pages when the process exits.
+
 This verifies the save/restore path for the same process. It does not choose a
 different process or change CR3 during interrupt return.
 

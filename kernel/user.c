@@ -42,6 +42,7 @@ typedef struct {
     process_state_t state;
     int code, context_valid;
     uint64_t kernel_rsp, cr3;
+    address_space_t space;
     struct exception_frame context;
     char path[40];
 } process_record_t;
@@ -228,15 +229,14 @@ int user_run_path(tty_t *tty, uint32_t cwd, const char *path) {
     process->code = 0;
     process->context_valid = 0;
     copy_path(process->path, path);
-    address_space_t space;
-    space.root = 0;
-    space.owned_count = 0;
-    space.mapped_count = 0;
-    active_space = &space;
+    process->space.root = 0;
+    process->space.owned_count = 0;
+    process->space.mapped_count = 0;
+    active_space = &process->space;
     uint64_t old_root;
     __asm__ volatile("mov %%cr3, %0" : "=r"(old_root));
     uint64_t root = new_page(), entry = 0;
-    space.root = root;
+    process->space.root = root;
     if (root) {
         uint64_t *old = table(old_root), *fresh = table(root);
         for (unsigned int i = 256; i < 512; ++i) fresh[i] = old[i];
@@ -265,7 +265,9 @@ int user_run_path(tty_t *tty, uint32_t cwd, const char *path) {
         process->state = exit_code ? PROC_FAULTED : PROC_EXITED;
         if (exit_code) tty_write(tty, "User program exited with an error.\n");
     }
-    while (space.owned_count) pmm_release(space.owned[--space.owned_count]);
+    while (process->space.owned_count)
+        pmm_release(process->space.owned[--process->space.owned_count]);
+    process->space.root = 0;
     active_space = 0;
     return 1;
 }
