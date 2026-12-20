@@ -80,6 +80,7 @@ static void command_help(tty_t *tty, const char *args) {
     fs_commands_help(tty);
     tty_write(tty, "edit - Edit a text file\n");
     tty_write(tty, "hello - Run /bin/hello\n");
+    tty_write(tty, "spawn path - Prepare a user process\nrun - Start ready processes\n");
 }
 
 static char lower(char c) {
@@ -97,6 +98,14 @@ void shell_execute(tty_t *tty, uint32_t *cwd, editor_t *editor, const char *inpu
     while (*end && *end != ' ') ++end;
     const char *args = end;
     while (*args == ' ') ++args;
+    if (end - input == 5 && input[0] == 's' && input[1] == 'p' && input[2] == 'a' && input[3] == 'w' && input[4] == 'n') {
+        if (!*args || !user_spawn_path(tty, *cwd, args)) tty_write(tty, "Usage: spawn executable-path\n");
+        return;
+    }
+    if (end - input == 3 && input[0] == 'r' && input[1] == 'u' && input[2] == 'n') {
+        user_start_queue(tty);
+        return;
+    }
     if (end - input == 4 && lower(input[0]) == 'e' && lower(input[1]) == 'd' &&
         lower(input[2]) == 'i' && lower(input[3]) == 't') {
         if (!editor_open(editor, *cwd, args)) tty_write(tty, "Usage: edit file-path\n");

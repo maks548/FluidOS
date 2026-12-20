@@ -110,6 +110,10 @@ install to the same target is refused. See [milestone 016](BOOT-MILESTONE-016.md
   see [milestone 022](BOOT-MILESTONE-022.md). Interrupt return restores the
   active process from its copied frame, but does not reschedule another
   process; see [milestone 023](BOOT-MILESTONE-023.md).
+- `spawn path` prepares a process and `run` starts ready entries. Timer IRQs
+  rotate among their saved Ring 3 frames, CR3 values and TSS kernel stacks;
+  see [milestone 024](BOOT-MILESTONE-024.md). The queue is limited to the
+  eight process history slots and needs further stress testing.
 - `installer.c` and `installer_blob.S` implement the dedicated virtual-disk
   installer. The launcher and build logic live in `scripts/`.
 

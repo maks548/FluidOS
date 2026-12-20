@@ -36,7 +36,7 @@ static uint64_t direct;
 static address_space_t *active_space;
 static int running, exit_code;
 static tty_t *output;
-typedef enum { PROC_UNUSED, PROC_LOADING, PROC_RUNNING, PROC_EXITED, PROC_FAULTED, PROC_LOAD_FAILED } process_state_t;
+typedef enum { PROC_UNUSED, PROC_LOADING, PROC_READY, PROC_RUNNING, PROC_EXITED, PROC_FAULTED, PROC_LOAD_FAILED } process_state_t;
 typedef struct {
     uint32_t id;
     process_state_t state;
@@ -51,6 +51,7 @@ static uint8_t process_kernel_stacks[PROCESS_HISTORY][16384] __attribute__((alig
 static process_record_t processes[PROCESS_HISTORY];
 static uint32_t next_process_id = 1;
 static process_record_t *active_process;
+static uint64_t scheduler_cr3, scheduler_kernel_stack;
 
 struct exception_frame *user_save_context(const struct exception_frame *frame) {
     if (!active_process || !frame || (frame->cs & 3) != 3) return (struct exception_frame *)frame;
@@ -79,6 +80,7 @@ static void print_number(tty_t *tty, uint32_t value) {
 static const char *state_name(process_state_t state) {
     switch (state) {
         case PROC_LOADING: return "loading";
+        case PROC_READY: return "ready";
         case PROC_RUNNING: return "running";
         case PROC_EXITED: return "exited";
         case PROC_FAULTED: return "faulted";
@@ -204,7 +206,7 @@ static int load_elf(uint64_t root, const uint8_t *image, uint64_t size, uint64_t
     return 1;
 }
 
-int user_run_path(tty_t *tty, uint32_t cwd, const char *path) {
+static process_record_t *prepare_process(tty_t *tty, uint32_t cwd, const char *path) {
     char absolute[TTY_LINE_CAPACITY + 6];
     int has_slash = 0;
     for (unsigned int i = 0; path[i]; ++i) if (path[i] == '/') has_slash = 1;
@@ -220,10 +222,12 @@ int user_run_path(tty_t *tty, uint32_t cwd, const char *path) {
     uint32_t index, size;
     if (ramfs_lookup(cwd, path, &index) != FS_OK) return 0;
     const uint8_t *image = ramfs_bytes(index, &size);
-    if (!image) { tty_write(tty, "Not an executable file.\n"); return 1; }
-    if (!direct || running) { tty_write(tty, "User mode unavailable.\n"); return 1; }
+    if (!image) { tty_write(tty, "Not an executable file.\n"); return (process_record_t *)1; }
+    if (!direct || running) { tty_write(tty, "User mode unavailable.\n"); return (process_record_t *)1; }
     process_record_t *process = &processes[(next_process_id - 1) % PROCESS_HISTORY];
-    uint32_t process_slot = (uint32_t)(process - processes);
+    if (process->state == PROC_READY || process->state == PROC_RUNNING) {
+        tty_write(tty, "Process table is full.\n"); return (process_record_t *)1;
+    }
     process->id = next_process_id++;
     process->state = PROC_LOADING;
     process->code = 0;
@@ -245,30 +249,96 @@ int user_run_path(tty_t *tty, uint32_t cwd, const char *path) {
         process->state = PROC_LOAD_FAILED;
         process->code = -1;
         tty_write(tty, "Cannot load ELF executable.\n");
+        while (process->space.owned_count) pmm_release(process->space.owned[--process->space.owned_count]);
+        process->space.root = 0;
+        active_space = 0;
+        return (process_record_t *)1;
     } else {
-        output = tty;
-        running = 1;
-        process->state = PROC_RUNNING;
-        exit_code = 0;
-        __asm__ volatile("mov %%cr3, %0" : "=r"(process->cr3));
-        active_process = process;
-        uint64_t previous_kernel_stack = gdt_kernel_stack();
-        gdt_set_kernel_stack((uint64_t)(process_kernel_stacks[process_slot] + sizeof(process_kernel_stacks[process_slot])));
-        __asm__ volatile("mov %0, %%cr3" : : "r"(root) : "memory");
-        user_enter(entry, USER_STACK_GUARD_HIGH, &process->kernel_rsp);
-        __asm__ volatile("mov %0, %%cr3" : : "r"(old_root) : "memory");
-        gdt_set_kernel_stack(previous_kernel_stack);
-        active_process = 0;
-        running = 0;
-        output = 0;
-        process->code = exit_code;
-        process->state = exit_code ? PROC_FAULTED : PROC_EXITED;
-        if (exit_code) tty_write(tty, "User program exited with an error.\n");
+        process->state = PROC_READY;
+        process->cr3 = root;
+        process->context_valid = 1;
+        for (unsigned int i = 0; i < 15; ++i) process->context.registers[i] = 0;
+        process->context.vector = process->context.error = 0;
+        process->context.rip = entry;
+        process->context.cs = 0x33;
+        process->context.flags = 0x202;
+        process->context.user_rsp = USER_STACK_GUARD_HIGH;
+        process->context.user_ss = 0x2b;
     }
-    while (process->space.owned_count)
-        pmm_release(process->space.owned[--process->space.owned_count]);
-    process->space.root = 0;
     active_space = 0;
+    return process;
+}
+
+int user_spawn_path(tty_t *tty, uint32_t cwd, const char *path) {
+    process_record_t *process = prepare_process(tty, cwd, path);
+    if (!process) return 0;
+    if (process == (process_record_t *)1) return 1;
+    tty_write(tty, "Spawned PID "); print_number(tty, process->id); tty_write(tty, "\n");
+    return 1;
+}
+
+static struct exception_frame *schedule_user_frame(struct exception_frame *frame, int rotate) {
+    if (!running || !active_process) return frame;
+    process_record_t *current = active_process;
+    if (current->state == PROC_RUNNING) user_save_context(frame);
+    uint32_t current_slot = (uint32_t)(current - processes);
+    process_record_t *next = 0;
+    if (!rotate && current->state == PROC_RUNNING) next = current;
+    else {
+        for (unsigned int step = 1; step <= PROCESS_HISTORY; ++step) {
+            process_record_t *candidate = &processes[(current_slot + step) % PROCESS_HISTORY];
+            if ((candidate->state == PROC_READY || candidate->state == PROC_RUNNING) && candidate->context_valid) {
+                next = candidate; break;
+            }
+        }
+    }
+    if (!next) {
+        running = 0; active_process = 0; active_space = 0;
+        gdt_set_kernel_stack(scheduler_kernel_stack);
+        __asm__ volatile("mov %0, %%cr3" : : "r"(scheduler_cr3) : "memory");
+        user_return();
+    }
+    next->state = PROC_RUNNING;
+    active_process = next;
+    active_space = &next->space;
+    gdt_set_kernel_stack((uint64_t)(process_kernel_stacks[next - processes] + sizeof(process_kernel_stacks[0])));
+    __asm__ volatile("mov %0, %%cr3" : : "r"(next->cr3) : "memory");
+    return &next->context;
+}
+
+struct exception_frame *user_dispatch_frame(struct exception_frame *frame, int rotate) {
+    return schedule_user_frame(frame, rotate);
+}
+
+void user_start_queue(tty_t *tty) {
+    if (running) { tty_write(tty, "Process queue is already running.\n"); return; }
+    process_record_t *first = 0;
+    for (unsigned int i = 0; i < PROCESS_HISTORY; ++i)
+        if (processes[i].state == PROC_READY && processes[i].context_valid) { first = &processes[i]; break; }
+    if (!first) { tty_write(tty, "No ready processes. Use spawn first.\n"); return; }
+    __asm__ volatile("mov %%cr3, %0" : "=r"(scheduler_cr3));
+    scheduler_kernel_stack = gdt_kernel_stack();
+    output = tty; running = 1; active_process = first;
+    active_space = &first->space; first->state = PROC_RUNNING;
+    gdt_set_kernel_stack((uint64_t)(process_kernel_stacks[first - processes] + sizeof(process_kernel_stacks[0])));
+    __asm__ volatile("mov %0, %%cr3" : : "r"(first->cr3) : "memory");
+    user_enter(first->context.rip, first->context.user_rsp, &first->kernel_rsp);
+    __asm__ volatile("mov %0, %%cr3" : : "r"(scheduler_cr3) : "memory");
+    gdt_set_kernel_stack(scheduler_kernel_stack);
+    output = 0;
+    for (unsigned int i = 0; i < PROCESS_HISTORY; ++i) {
+        process_record_t *p = &processes[i];
+        if (p->state != PROC_EXITED && p->state != PROC_FAULTED) continue;
+        while (p->space.owned_count) pmm_release(p->space.owned[--p->space.owned_count]);
+        p->space.root = 0;
+    }
+}
+
+int user_run_path(tty_t *tty, uint32_t cwd, const char *path) {
+    process_record_t *prepared = prepare_process(tty, cwd, path);
+    if (!prepared) return 0;
+    if (prepared == (process_record_t *)1) return 1;
+    user_start_queue(tty);
     return 1;
 }
 
@@ -277,7 +347,9 @@ void user_syscall(struct exception_frame *frame) {
     if (!running) { frame->registers[14] = (uint64_t)-1; return; }
     if (number == 2) {
         exit_code = (int)frame->registers[9];
-        user_return();
+        active_process->code = exit_code;
+        active_process->state = exit_code ? PROC_FAULTED : PROC_EXITED;
+        return;
     }
     if (number == 1) {
         uint64_t address = frame->registers[9], length = frame->registers[10];
@@ -297,6 +369,9 @@ void user_syscall(struct exception_frame *frame) {
 }
 
 void user_fault(struct exception_frame *frame) {
-    user_save_context(frame);
-    if (running) { exit_code = -1; user_return(); }
+    (void)frame;
+    if (running && active_process) {
+        active_process->code = -1;
+        active_process->state = PROC_FAULTED;
+    }
 }
