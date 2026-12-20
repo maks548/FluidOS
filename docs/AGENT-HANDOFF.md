@@ -94,8 +94,9 @@ install to the same target is refused. See [milestone 016](BOOT-MILESTONE-016.md
 - `user.c` and `user_entry.S` load a bounded x86-64 ELF into Ring 3, with
   write/exit syscalls via interrupt 0x80. The embedded boot program
   `/bin/hello` is read-only and can be run as `hello`. Execution is
-  synchronous, one program at a time. Host file transfer, scheduling and
-  general process management are not implemented.
+  synchronous, one program at a time. The shell's `ps` and `wait PID` commands
+  inspect the eight most recent run records; there is no scheduler or
+  background execution. See [milestone 018](BOOT-MILESTONE-018.md).
 - `installer.c` and `installer_blob.S` implement the dedicated virtual-disk
   installer. The launcher and build logic live in `scripts/`.
 

@@ -27,6 +27,63 @@ static uint64_t direct, owned[MAX_PAGES], mapped[MAX_MAPPINGS];
 static unsigned int owned_count, mapped_count;
 static int running, exit_code;
 static tty_t *output;
+typedef enum { PROC_UNUSED, PROC_LOADING, PROC_RUNNING, PROC_EXITED, PROC_FAULTED, PROC_LOAD_FAILED } process_state_t;
+typedef struct { uint32_t id; process_state_t state; int code; char path[40]; } process_record_t;
+#define PROCESS_HISTORY 8
+static process_record_t processes[PROCESS_HISTORY];
+static uint32_t next_process_id = 1;
+
+static void copy_path(char *to, const char *from) {
+    uint32_t i = 0;
+    while (from[i] && i < 39) { to[i] = from[i]; ++i; }
+    to[i] = 0;
+}
+static void print_number(tty_t *tty, uint32_t value) {
+    char digits[10]; unsigned int pos = 10;
+    do { digits[--pos] = (char)('0' + value % 10); value /= 10; } while (value);
+    for (; pos < 10; ++pos) { char text[2] = {digits[pos], 0}; tty_write(tty, text); }
+}
+static const char *state_name(process_state_t state) {
+    switch (state) {
+        case PROC_LOADING: return "loading";
+        case PROC_RUNNING: return "running";
+        case PROC_EXITED: return "exited";
+        case PROC_FAULTED: return "faulted";
+        case PROC_LOAD_FAILED: return "load-failed";
+        default: return "unused";
+    }
+}
+void user_process_list(tty_t *tty) {
+    int any = 0;
+    for (unsigned int i = 0; i < PROCESS_HISTORY; ++i) {
+        process_record_t *p = &processes[i];
+        if (p->state == PROC_UNUSED) continue;
+        any = 1; tty_write(tty, "PID "); print_number(tty, p->id);
+        tty_write(tty, "  "); tty_write(tty, state_name(p->state));
+        tty_write(tty, "  "); tty_write(tty, p->path);
+        if (p->state == PROC_EXITED || p->state == PROC_FAULTED) {
+            tty_write(tty, "  code "); print_number(tty, (uint32_t)p->code);
+        }
+        tty_write(tty, "\n");
+    }
+    if (!any) tty_write(tty, "No process history.\n");
+}
+void user_process_wait(tty_t *tty, const char *args) {
+    while (*args == ' ') ++args;
+    if (!*args) { tty_write(tty, "Usage: wait pid\n"); return; }
+    uint32_t id = 0;
+    while (*args >= '0' && *args <= '9') { id = id * 10 + (uint32_t)(*args++ - '0'); }
+    while (*args == ' ') ++args;
+    if (*args) { tty_write(tty, "Usage: wait pid\n"); return; }
+    for (unsigned int i = 0; i < PROCESS_HISTORY; ++i) {
+        process_record_t *p = &processes[i];
+        if (p->state != PROC_UNUSED && p->id == id) {
+            tty_write(tty, "Process "); print_number(tty, id); tty_write(tty, " is ");
+            tty_write(tty, state_name(p->state)); tty_write(tty, "\n"); return;
+        }
+    }
+    tty_write(tty, "Process not found.\n");
+}
 
 void user_init(const struct limine_hhdm_response *hhdm) {
     direct = hhdm ? hhdm->offset : 0;
@@ -128,6 +185,11 @@ int user_run_path(tty_t *tty, uint32_t cwd, const char *path) {
     const uint8_t *image = ramfs_bytes(index, &size);
     if (!image) { tty_write(tty, "Not an executable file.\n"); return 1; }
     if (!direct || running) { tty_write(tty, "User mode unavailable.\n"); return 1; }
+    process_record_t *process = &processes[(next_process_id - 1) % PROCESS_HISTORY];
+    process->id = next_process_id++;
+    process->state = PROC_LOADING;
+    process->code = 0;
+    copy_path(process->path, path);
     uint64_t old_root;
     __asm__ volatile("mov %%cr3, %0" : "=r"(old_root));
     owned_count = mapped_count = 0;
@@ -137,16 +199,21 @@ int user_run_path(tty_t *tty, uint32_t cwd, const char *path) {
         for (unsigned int i = 256; i < 512; ++i) fresh[i] = old[i];
     }
     if (!root || !load_elf(root, image, size, &entry)) {
+        process->state = PROC_LOAD_FAILED;
+        process->code = -1;
         tty_write(tty, "Cannot load ELF executable.\n");
     } else {
         output = tty;
         running = 1;
+        process->state = PROC_RUNNING;
         exit_code = 0;
         __asm__ volatile("mov %0, %%cr3" : : "r"(root) : "memory");
         user_enter(entry, STACK_BASE + 4 * PAGE);
         __asm__ volatile("mov %0, %%cr3" : : "r"(old_root) : "memory");
         running = 0;
         output = 0;
+        process->code = exit_code;
+        process->state = exit_code ? PROC_FAULTED : PROC_EXITED;
         if (exit_code) tty_write(tty, "User program exited with an error.\n");
     }
     while (owned_count) pmm_release(owned[--owned_count]);

@@ -47,6 +47,8 @@ static void command_sync(tty_t *tty, const char *args) {
     (void)args;
     tty_write(tty, diskfs_save() ? "Data disk synchronized.\n" : "Data disk unavailable or write failed.\n");
 }
+static void command_ps(tty_t *tty, const char *args) { (void)args; user_process_list(tty); }
+static void command_wait(tty_t *tty, const char *args) { user_process_wait(tty, args); }
 
 static const command_entry_t commands[] = {
     {"gui", "Open the graphical test", command_gui},
@@ -62,6 +64,8 @@ static const command_entry_t commands[] = {
     {"uptime", "Show elapsed kernel time", command_uptime},
     {"heap", "Show kernel heap usage", command_heap},
     {"sync", "Save filesystem to data disk", command_sync},
+    {"ps", "List recent user process runs", command_ps},
+    {"wait", "Inspect a completed process by PID", command_wait},
     {"install", "Install to the dedicated virtual target", installer_command}
 };
 
