@@ -32,6 +32,10 @@ The RAM filesystem test writes a 4664-byte ELF-shaped image, appends data,
 copies it, exports and imports a snapshot, then replaces it with text and
 checks that the binary slot is released.
 
+The user also manually verified `writehex /home/test 414243`, `stat
+/home/test`, `sync`, and `stat /home/test` after restarting QEMU. The file
+remained present at 3 bytes.
+
 ## Limits
 
 The ELF loader still applies its existing ELF validation and memory limits.
